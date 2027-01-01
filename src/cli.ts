@@ -65,6 +65,10 @@ const cli = yargs(hideBin(process.argv))
           describe: 'Also run the official `claude plugin validate` (requires the Claude Code CLI) and merge its findings; plugin repos only',
           type: 'boolean',
           default: false,
+        })
+        .option('plugin-validate-profile', {
+          describe: 'Run `claude plugin validate` with this profile (implies --run-plugin-validate)',
+          choices: ['directory'] as const,
         }),
     async (argv) => {
       try {
@@ -78,6 +82,7 @@ const cli = yargs(hideBin(process.argv))
           ratchet: argv.ratchet,
           portable: argv.portable,
           runPluginValidate: argv.runPluginValidate,
+          pluginValidateProfile: argv.pluginValidateProfile,
           failOnEmpty: argv.failOnEmpty,
         });
         // Not process.exit(): it drops output still queued for a pipe.

@@ -3,7 +3,7 @@
  * CLI args → loadConfig → detectFormat → extractAll → validateFrontmatter + validateManifest → report → exit code
  */
 
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { loadConfig } from './config.js';
 import { detectFormat } from './detect-format.js';
@@ -32,6 +32,8 @@ export interface LintOptions {
   portable?: boolean;
   /** Also run the official `claude plugin validate` and merge its findings (plugin formats only). */
   runPluginValidate?: boolean;
+  /** Run the official validator with `--profile directory`. Implies runPluginValidate. */
+  pluginValidateProfile?: 'directory';
   /** Exit 1 instead of 0 when no files were checked. */
   failOnEmpty?: boolean;
 }
@@ -113,6 +115,22 @@ function reportZeroFiles(outputFormat: LintOptions['format'], failOnEmpty?: bool
     return 1;
   }
   return 0;
+}
+
+/**
+ * Run the official validator. The directory profile only accepts a plugin folder, so a
+ * marketplace repo is validated at the root and then per plugin, without repeating findings.
+ */
+function validateWithCli(rootDir: string, format: string, options: LintOptions): ValidationResult[] {
+  const { strict, pluginValidateProfile: profile } = options;
+  if (!profile || format !== 'multi-plugin') {
+    return runPluginValidate(rootDir, undefined, { strict, profile });
+  }
+  const all = [
+    ...runPluginValidate(rootDir, undefined, { strict }),
+    ...pluginRoots(rootDir).flatMap((p) => runPluginValidate(join(rootDir, p), undefined, { strict, profile })),
+  ];
+  return [...new Map(all.map((r) => [`${r.filePath}\0${r.severity}\0${r.message}`, r])).values()];
 }
 
 /** A multi-plugin repo that yields no files is more likely a layout miss than a clean repo. */
@@ -211,10 +229,10 @@ export async function runLint(options: LintOptions): Promise<number> {
   // Manifest validation — normal path only.
   if (format === 'plugin' || format === 'multi-plugin') {
     validationResults.push(...validateManifest(rootDir, format, config));
-    if (options.runPluginValidate) {
-      validationResults.push(...runPluginValidate(rootDir));
+    if (options.runPluginValidate || options.pluginValidateProfile) {
+      validationResults.push(...validateWithCli(rootDir, format, options));
     }
-  } else if (options.runPluginValidate) {
+  } else if (options.runPluginValidate || options.pluginValidateProfile) {
     process.stderr.write(`warning: --run-plugin-validate only applies to plugin repos (detected "${format}"), skipping\n`);
   }
 

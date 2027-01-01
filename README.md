@@ -168,6 +168,7 @@ The plugin and marketplace *schema* (reserved plugin names, MCP server paths, in
 
 ```bash
 claude-skill-lint lint . --run-plugin-validate   # requires the Claude Code CLI on PATH; plugin repos only
+claude-skill-lint lint . --plugin-validate-profile directory   # also the plugin directory's submission checks
 ```
 
 If the CLI is missing or returns something unparseable, the run fails with a `claude-plugin-validate-unavailable` error rather than silently skipping the check.
@@ -331,6 +332,7 @@ Exit codes: `0` clean, `1` errors found, `2` config error.
 | `--ratchet` | `false` | Fail if any quality_level decreased vs base |
 | `--portable` | `false` | Flag Claude-Code-only frontmatter fields and reserved-word skill names (`anthropic`, `claude`) that the Skills API / claude.ai reject |
 | `--run-plugin-validate` | `false` | Also run `claude plugin validate` and merge its findings (plugin repos; needs the Claude Code CLI) |
+| `--plugin-validate-profile` | none | `directory`: add the plugin directory's submission checks (implies `--run-plugin-validate`) |
 
 ## Configuration
 

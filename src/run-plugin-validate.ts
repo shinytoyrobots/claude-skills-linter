@@ -6,6 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import type { ValidationResult } from './types.js';
 
 const RULE = 'claude-plugin-validate';
@@ -13,7 +14,25 @@ const UNAVAILABLE_RULE = 'claude-plugin-validate-unavailable';
 
 type Issue = { path?: string; message?: string };
 type Report = { file?: string; errors?: Issue[]; warnings?: Issue[] };
-type ValidatorOutput = { manifest?: Report | null; contents?: Report[] };
+type DirectoryReport = {
+  findings?: Array<{ severity?: string; file?: string; message?: string }>;
+  failure?: string | null;
+  notes?: string[];
+};
+/** Only the keys we read; anything else the CLI adds is ignored. */
+type ValidatorOutput = {
+  manifest?: Report | null;
+  contents?: Report[];
+  advice?: Array<Issue | string>;
+  directory?: DirectoryReport | null;
+};
+
+export interface PluginValidateOptions {
+  /** Forward `--strict`. */
+  strict?: boolean;
+  /** Forward `--profile directory`: the checks the plugin directory runs on a submission. */
+  profile?: 'directory';
+}
 
 function fromReport(report: Report, fallbackFile: string): ValidationResult[] {
   const filePath = report.file ?? fallbackFile;
@@ -29,16 +48,39 @@ function fromReport(report: Report, fallbackFile: string): ValidationResult[] {
   ];
 }
 
+function fromDirectory(report: DirectoryReport, rootDir: string): ValidationResult[] {
+  const results: ValidationResult[] = (report.findings ?? []).map((f) => ({
+    filePath: f.file ? join(rootDir, f.file) : rootDir,
+    rule: RULE,
+    severity: f.severity === 'error' ? 'error' : 'warning',
+    message: f.message ?? '',
+  }));
+  // A refusal with no blocking finding means the checks couldn't run at all.
+  if (report.failure && !results.some((r) => r.severity === 'error')) {
+    results.push({
+      filePath: rootDir,
+      rule: RULE,
+      severity: 'error',
+      message: [report.failure, ...(report.notes ?? [])].join(' '),
+    });
+  }
+  return results;
+}
+
 /**
  * Run `claude plugin validate <rootDir> --json` and map its findings.
  * A missing CLI, a timeout, or unparseable output is reported as an error:
  * the flag was requested explicitly, so a silent pass would hide a CI gap.
  */
-export function runPluginValidate(rootDir: string, command = 'claude'): ValidationResult[] {
-  const proc = spawnSync(command, ['plugin', 'validate', rootDir, '--json'], {
-    encoding: 'utf-8',
-    timeout: 60_000,
-  });
+export function runPluginValidate(
+  rootDir: string,
+  command = 'claude',
+  options: PluginValidateOptions = {},
+): ValidationResult[] {
+  const args = ['plugin', 'validate', rootDir, '--json'];
+  if (options.strict) args.push('--strict');
+  if (options.profile) args.push('--profile', options.profile);
+  const proc = spawnSync(command, args, { encoding: 'utf-8', timeout: 60_000 });
 
   if (proc.error) {
     const code = (proc.error as NodeJS.ErrnoException).code;
@@ -63,8 +105,20 @@ export function runPluginValidate(rootDir: string, command = 'claude'): Validati
     }];
   }
 
+  const advice: ValidationResult[] = (output.advice ?? []).map((a) => {
+    const issue = typeof a === 'string' ? { message: a } : a;
+    return {
+      filePath: rootDir,
+      rule: RULE,
+      severity: 'warning',
+      message: issue.path ? `${issue.path}: ${issue.message ?? ''}` : (issue.message ?? ''),
+    };
+  });
+
   return [
     ...(output.manifest ? fromReport(output.manifest, rootDir) : []),
     ...(output.contents ?? []).flatMap((c) => fromReport(c, rootDir)),
+    ...advice,
+    ...(output.directory ? fromDirectory(output.directory, rootDir) : []),
   ];
 }
