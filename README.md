@@ -140,6 +140,13 @@ A skill with no `description` gets a `missing-description` warning at Level 0. `
 
 At Level 1: model enum validation (warning), known tool verification (including `Bash(python*)` pattern syntax), tool-to-body consistency, file size limits, `effort` value validation, skill name format and length (64 characters max).
 
+Warnings for things Claude Code ignores or refuses to load without saying so:
+
+- **`agent-name`** — a `:`, a leading `-`, or more than 256 characters. The agent is not loaded.
+- **`unloadable-name`** — `<`, `>` or invisible characters in a skill or command name.
+- **`paths-in-command`** (Level 1) — command files don't take `paths`.
+- **`compatibility-length`** (Level 1) — over the 500-character Agent Skills limit.
+
 Skills also get two warnings that explain how Claude Code will actually treat them:
 
 - **`description-budget`** — `description` + `when_to_use` over 1,536 characters. Claude scans that combined text to decide when to auto-invoke; the excess is wasted or truncated.
