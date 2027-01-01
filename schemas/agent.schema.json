@@ -15,9 +15,11 @@
       "description": "Human-readable description of the agent's role and capabilities"
     },
     "tools": {
-      "type": "array",
-      "items": { "type": "string" },
-      "description": "System execution tools available to this agent"
+      "oneOf": [
+        { "type": "array", "items": { "type": "string" } },
+        { "type": "string" }
+      ],
+      "description": "Tools available to this agent (array or comma-delimited string)"
     },
     "model": {
       "type": "string",

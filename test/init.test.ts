@@ -51,7 +51,7 @@ describe('buildConfigYaml', () => {
 
   it('includes all expected config sections', () => {
     const yaml = buildConfigYaml('legacy-commands');
-    assert.ok(yaml.includes('models: [opus, sonnet, haiku]'));
+    assert.ok(yaml.includes('models: [opus, sonnet, haiku, fable]'));
     assert.ok(yaml.includes('mcp_pattern: "mcp__*"'));
     assert.ok(yaml.includes('max_file_size: 15360'));
     assert.ok(yaml.includes('**/README.md'));
@@ -194,7 +194,7 @@ describe('runInit', () => {
     const config = loadConfig(tmp);
     assert.equal(config.skills_root, '.');
     assert.equal(config.default_level, 0);
-    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku']);
+    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku', 'fable']);
     assert.deepEqual(config.tools, { mcp_pattern: 'mcp__*', custom: [] });
     assert.deepEqual(config.limits, { max_file_size: 15360 });
     assert.ok(config.ignore.includes('**/README.md'));

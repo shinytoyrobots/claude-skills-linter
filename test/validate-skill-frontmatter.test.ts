@@ -37,42 +37,17 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
     assert.equal(results.length, 0, `Expected 0 errors, got ${results.length}: ${JSON.stringify(results)}`);
   });
 
-  // AC-2: Missing name reports required-fields-skill error.
-  it('AC-2: skill missing name reports required-fields-skill error', async () => {
-    const input = makeSkillResult({
-      filePath: '/skills/no-name/SKILL.md',
-      data: {
-        description: 'A skill without a name',
-      },
-    });
-
-    const results = await validateFrontmatter([input], 0);
-    assert.ok(results.length > 0, 'Expected at least one error');
-
-    const nameError = results.find((r) => r.message.includes('name'));
-    assert.ok(nameError, `Expected an error about "name", got: ${JSON.stringify(results)}`);
-    assert.equal(nameError.filePath, '/skills/no-name/SKILL.md');
-    assert.equal(nameError.rule, 'required-fields-skill');
-    assert.equal(nameError.severity, 'error');
+  // AC-2: name defaults to the directory name, so leaving it out is not a finding.
+  it('AC-2: skill missing name is accepted', async () => {
+    const input = makeSkillResult({ data: { description: 'A skill without a name' } });
+    assert.deepEqual(await validateFrontmatter([input], 1), []);
   });
 
-  // AC-3: Missing description reports required-fields-skill error.
-  it('AC-3: skill missing description reports required-fields-skill error', async () => {
-    const input = makeSkillResult({
-      filePath: '/skills/no-desc/SKILL.md',
-      data: {
-        name: 'no-desc',
-      },
-    });
-
+  // AC-3: description is recommended, not required.
+  it('AC-3: skill missing description warns with missing-description', async () => {
+    const input = makeSkillResult({ data: { name: 'no-desc' } });
     const results = await validateFrontmatter([input], 0);
-    assert.ok(results.length > 0, 'Expected at least one error');
-
-    const descError = results.find((r) => r.message.includes('description'));
-    assert.ok(descError, `Expected an error about "description", got: ${JSON.stringify(results)}`);
-    assert.equal(descError.filePath, '/skills/no-desc/SKILL.md');
-    assert.equal(descError.rule, 'required-fields-skill');
-    assert.equal(descError.severity, 'error');
+    assert.deepEqual(results.map((r) => [r.rule, r.severity]), [['missing-description', 'warning']]);
   });
 
   // AC-4: Valid optional fields are accepted.
@@ -170,21 +145,11 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
     assert.equal(nameError.severity, 'error');
   });
 
-  // AC-5b: Empty string description reports error.
-  it('AC-5b: empty string description reports required-fields-skill error', async () => {
-    const input = makeSkillResult({
-      data: {
-        name: 'my-skill',
-        description: '',
-      },
-    });
-
+  // AC-5b: an empty description is the same as none.
+  it('AC-5b: empty string description warns with missing-description', async () => {
+    const input = makeSkillResult({ data: { name: 'my-skill', description: '' } });
     const results = await validateFrontmatter([input], 0);
-    assert.ok(results.length > 0, 'Expected at least one error for empty description');
-
-    const descError = results.find((r) => r.rule === 'required-fields-skill');
-    assert.ok(descError, `Expected a required-fields-skill error, got: ${JSON.stringify(results)}`);
-    assert.equal(descError.severity, 'error');
+    assert.deepEqual(results.map((r) => [r.rule, r.severity]), [['missing-description', 'warning']]);
   });
 
   // AC-6: Non-kebab-case name reports skill-name-format warning at Level 1.
@@ -249,7 +214,8 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
   it('AC-7: skill file uses required-fields-skill, not command or agent rules', async () => {
     const input = makeSkillResult({
       data: {
-        // Missing both name and description — should trigger skill rule only
+        // A wrong type — should trigger the skill schema only
+        model: 3,
       },
     });
 
@@ -267,7 +233,7 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
   it('AC-8: --level 0 applies Level 0 rules (required fields, non-empty body)', async () => {
     const input = makeSkillResult({
       data: {
-        // Missing name and description
+        model: 3,
         '___body_length': 0,
         '___body_text': '',
       },
@@ -301,8 +267,9 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
   it('AC-9: --level 1 applies both Level 0 and Level 1 rules', async () => {
     const input = makeSkillResult({
       data: {
-        // Missing description triggers Level 0
+        // A wrong type triggers Level 0
         name: 'BadName',
+        model: 3,
         '___file_size': 20000,
       },
     });
@@ -351,15 +318,10 @@ describe('SKILL.md frontmatter validation (story-017)', () => {
     assert.equal(rules['skill-name-format'].severity, 1, 'skill-name-format severity should be 1 (warning)');
   });
 
-  // Skill file with both name and description missing reports both errors.
-  it('missing both name and description reports multiple errors', async () => {
-    const input = makeSkillResult({
-      data: {},
-    });
-
-    const results = await validateFrontmatter([input], 0);
-    const skillErrors = results.filter((r) => r.rule === 'required-fields-skill');
-    assert.ok(skillErrors.length >= 2, `Expected at least 2 required-fields-skill errors, got ${skillErrors.length}: ${JSON.stringify(skillErrors)}`);
+  // A skill with neither field still loads in Claude Code: one warning, no errors.
+  it('missing both name and description is a single warning', async () => {
+    const results = await validateFrontmatter([makeSkillResult({ data: {} })], 0);
+    assert.deepEqual(results.map((r) => [r.rule, r.severity]), [['missing-description', 'warning']]);
   });
 
   // Pre-existing parse errors pass through for skill files.

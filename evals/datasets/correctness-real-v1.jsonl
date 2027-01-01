@@ -18,3 +18,7 @@
 {"id":18,"sr":"SR-012","scn":"SCN-005","cmd":"lint","level":1,"mode":"portable","fixture":"portable-violations","expect":{"must_contain":[{"rule":"non-portable-field","severity":"warning"}]}}
 {"id":19,"sr":"SR-012","scn":"SCN-005","cmd":"lint","level":1,"mode":"portable","fixture":"portable-clean","expect":{"must_not_contain_rule":["non-portable-field"]}}
 {"id":20,"sr":"SR-012","scn":"SCN-005","cmd":"lint","level":1,"fixture":"portable-violations","note":"default mode must NOT emit portability findings","expect":{"must_not_contain_rule":["non-portable-field"]}}
+{"id":32,"sr":"SR-016","scn":"SCN-001","cmd":"lint","level":1,"fixture":"no-name-valid","expect":{"errors":[]}}
+{"id":33,"sr":"SR-016","scn":"SCN-001","cmd":"lint","level":1,"fixture":"no-description","expect":{"errors":[],"must_contain":[{"rule":"missing-description","severity":"warning"}]}}
+{"id":34,"sr":"SR-016","scn":"SCN-001","cmd":"lint","level":1,"fixture":"model-fable","expect":{"errors":[],"must_not_contain_rule":["model-enum"]}}
+{"id":35,"sr":"SR-016","scn":"SCN-001","cmd":"lint","level":1,"fixture":"agent-tools-string","expect":{"errors":[]}}

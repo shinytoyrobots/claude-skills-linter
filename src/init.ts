@@ -31,7 +31,7 @@ export function buildConfigYaml(detectedFormat: RepoFormat): string {
 
   lines.push(
     '',
-    'models: [opus, sonnet, haiku]',
+    'models: [opus, sonnet, haiku, fable]',
     '',
     'tools:',
     '  mcp_pattern: "mcp__*"',

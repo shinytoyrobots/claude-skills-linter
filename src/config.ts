@@ -25,7 +25,7 @@ export function getDefaults(): Config {
     default_level: 0,
     levels: {},
     tools: { mcp_pattern: 'mcp__*', custom: [] },
-    models: ['opus', 'sonnet', 'haiku'],
+    models: ['opus', 'sonnet', 'haiku', 'fable'],
     limits: { max_file_size: 15360 },
     ignore: ['**/README.md'],
     prefixes: 'PREFIXES.md',
