@@ -220,7 +220,9 @@ export async function runLint(options: LintOptions): Promise<number> {
 
   if (results.length === 0) {
     warnEmptyPlugins(rootDir, format);
-    return reportZeroFiles(options.format, options.failOnEmpty);
+    // A broken marketplace can be why there is nothing to check.
+    const broken = format === 'plugin' || format === 'multi-plugin' ? validateManifest(rootDir, format, config) : [];
+    if (broken.length === 0) return reportZeroFiles(options.format, options.failOnEmpty);
   }
 
   const validationResults = await validateFrontmatter(results, options.level, config, {

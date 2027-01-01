@@ -692,6 +692,13 @@ export async function validateFrontmatter(
       continue;
     }
 
+    // `description:` with nothing after it parses as null: the same as leaving the key out.
+    if (result.fileType === 'skill') {
+      for (const [key, value] of Object.entries(result.data)) {
+        if (value === null) delete result.data[key];
+      }
+    }
+
     // SR-015: coerce accepted boolean-field forms before schema validation.
     coerceBooleanFields(result.data);
 

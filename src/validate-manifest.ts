@@ -285,6 +285,8 @@ function validateMultiPluginManifests(
 
     // AC-6: Check plugin.json exists.
     if (!existsSync(pluginJsonPath)) {
+      // With `strict: false` the marketplace entry is the whole definition.
+      if ((entry as { strict?: unknown }).strict === false) continue;
       results.push({
         filePath: pluginJsonPath,
         rule: 'plugin-manifest-error',

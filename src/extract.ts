@@ -1,9 +1,9 @@
 import { pluginRoots } from './plugin-roots.js';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import matter from 'gray-matter';
 import { glob } from 'glob';
 import { join } from 'node:path';
-import { classifyFile } from './classify.js';
+import { classifyFile, skillSubdirIndex } from './classify.js';
 import { type ExtractResult, type ParseError, type RepoFormat } from './types.js';
 
 /**
@@ -72,7 +72,8 @@ export function extractFile(filePath: string): ExtractResult {
 
   // Only skills, commands and agents have frontmatter the runtime reads. A bundled template
   // with placeholder YAML isn't broken, and must stay resolvable as a reference target.
-  if (fileType === 'reference' || fileType === 'unknown') {
+  const bundledContext = fileType === 'context' && skillSubdirIndex(filePath.split('/')) !== -1;
+  if (fileType === 'reference' || fileType === 'unknown' || bundledContext) {
     return { data, errors: [], filePath, fileType };
   }
 
@@ -97,12 +98,41 @@ function pluginPatterns(root: string): string[] {
 /**
  * Build glob patterns for multi-plugin format discovery, per plugin directory:
  * skills/**\/*.md (all markdown in skill dirs), context/{n}.md, agents/{n}.md
+ *
+ * A repo with plugins outside `plugins/` also gets each plugin's commands/ and whatever the
+ * repo root holds: before 0.8.0 such a repo was linted as loose files, and must not lose
+ * that coverage. A pure `plugins/` layout is scanned as it always was.
  */
 function multiPluginPatterns(root: string): string[] {
-  return pluginRoots(root).flatMap((plugin) => {
+  const plugins = pluginRoots(root);
+  const elsewhere = plugins.some((p) => p !== '.' && !p.startsWith('plugins/'));
+  const patterns = plugins.flatMap((plugin) => {
     const base = plugin === '.' ? root : `${root}/${plugin}`;
-    return [`${base}/skills/**/*.md`, `${base}/context/*.md`, `${base}/agents/*.md`];
+    return [
+      `${base}/skills/**/*.md`,
+      `${base}/context/*.md`,
+      `${base}/agents/*.md`,
+      ...(elsewhere ? [`${base}/commands/**/*.md`] : []),
+    ];
   });
+  if (!elsewhere) return patterns;
+
+  patterns.push(`${root}/SKILL.md`, `${root}/commands/**/*.md`, `${root}/context/*.md`, `${root}/agents/*.md`);
+  // Root skills, minus any directory that is a plugin or holds one.
+  let rootSkills: string[] = [];
+  try {
+    rootSkills = readdirSync(join(root, 'skills'), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+  } catch {
+    // no root skills/
+  }
+  for (const name of rootSkills) {
+    const dir = `skills/${name}`;
+    if (plugins.some((p) => p === dir || p.startsWith(`${dir}/`))) continue;
+    patterns.push(`${root}/${dir}/**/*.md`);
+  }
+  return patterns;
 }
 
 /**
