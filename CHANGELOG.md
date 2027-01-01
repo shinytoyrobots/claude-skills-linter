@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Node.js 22 or later is required.** Node 20 is end-of-life.
+- Dependencies updated within their major versions, clearing the high-severity advisories. Two moderate ones remain in `glob` and `minimatch`, fixed only in new major versions; both concern crafted glob patterns, which here come from your own config.
 - Files in `skills/{name}/references/` are no longer classified `unknown` in any format, so same-named files in two skills stop failing `graph` with `name-collision`. Plugin and project-skills repos get this fix too.
 
 ### Fixed

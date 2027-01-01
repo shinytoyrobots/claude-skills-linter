@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/claude-skill-lint.svg)](https://www.npmjs.com/package/claude-skill-lint)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
+[![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](package.json)
 
 Structural validation and token-efficiency tooling for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) skills. Catches the bugs that Claude tolerates but your users pay for.
 
@@ -88,7 +88,7 @@ Or directly:
 npx claude-skill-lint lint .
 ```
 
-Requires Node.js 20+.
+Requires Node.js 22+.
 
 ## Quick Start
 
@@ -398,7 +398,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - run: npm install -g claude-skill-lint
 
       - name: Graph validation
