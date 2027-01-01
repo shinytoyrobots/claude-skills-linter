@@ -7,6 +7,7 @@ import { resolve, dirname } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { loadConfig } from './config.js';
 import { detectFormat } from './detect-format.js';
+import { pluginRoots } from './plugin-roots.js';
 import { extractAll, extractFile } from './extract.js';
 import { validateFrontmatter } from './validate-frontmatter.js';
 import { validateManifest } from './validate-manifest.js';
@@ -114,6 +115,15 @@ function reportZeroFiles(outputFormat: LintOptions['format'], failOnEmpty?: bool
   return 0;
 }
 
+/** A multi-plugin repo that yields no files is more likely a layout miss than a clean repo. */
+export function warnEmptyPlugins(rootDir: string, format: string): void {
+  if (format !== 'multi-plugin') return;
+  const roots = pluginRoots(rootDir);
+  process.stderr.write(
+    `warning: multi-plugin repo but no skill, agent or context files found; looked in: ${roots.length ? roots.join(', ') : '(no plugin directories)'}\n`,
+  );
+}
+
 /** Apply ignore patterns to an array of file paths. */
 function applyIgnorePaths(files: string[], ignorePatterns: string[]): string[] {
   if (ignorePatterns.length === 0) return files;
@@ -188,7 +198,10 @@ export async function runLint(options: LintOptions): Promise<number> {
     results = results.filter((r) => !config.ignore.some((p) => minimatch(r.filePath, p, { matchBase: true })));
   }
 
-  if (results.length === 0) return reportZeroFiles(options.format, options.failOnEmpty);
+  if (results.length === 0) {
+    warnEmptyPlugins(rootDir, format);
+    return reportZeroFiles(options.format, options.failOnEmpty);
+  }
 
   const validationResults = await validateFrontmatter(results, options.level, config, {
     format,

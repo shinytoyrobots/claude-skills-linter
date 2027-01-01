@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A `SKILL.md` without `name` is no longer an error; Claude Code uses the directory name.
 - A `SKILL.md` without `description` is a `missing-description` warning instead of an error.
 - Agent `tools` may be a comma-delimited string.
+- Marketplaces whose plugins live outside `plugins/` are now detected as `multi-plugin`, following `source` and `metadata.pluginRoot`. A repo that previously linted as `plugin` or `legacy-commands` for this reason will now lint as `multi-plugin`.
+- Marketplace entries with an object `source` (github, url, npm) are no longer `marketplace-manifest-error`.
+- A multi-plugin repo with nothing to check now says which directories it looked in.
 - `fable` is an accepted model, and `model-enum` is now a warning.
 
 ### Added

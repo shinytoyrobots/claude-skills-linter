@@ -5,6 +5,7 @@
 
 import { resolve } from 'node:path';
 import { loadConfig } from './config.js';
+import { warnEmptyPlugins } from './lint.js';
 import { detectFormat } from './detect-format.js';
 import { extractAll } from './extract.js';
 import { validateGraph } from './validate-graph.js';
@@ -74,6 +75,7 @@ export async function runGraph(options: GraphOptions): Promise<number> {
 
   // (e) Zero files found — report and exit 0.
   if (results.length === 0) {
+    warnEmptyPlugins(rootDir, format);
     if (options.format === 'json') {
       process.stdout.write('[]\n');
     } else {
