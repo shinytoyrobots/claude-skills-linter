@@ -65,16 +65,11 @@ describe('extractFile — SKILL.md', () => {
     assert.equal(result.fileType, 'skill');
   });
 
-  it('AC-8: SKILL.md without frontmatter → parse error with ___has_frontmatter: false', () => {
-    const filePath = resolve(pluginRoot, 'skills/no-fm/SKILL.md');
-    const result = extractFile(filePath);
+  it('AC-8: SKILL.md without frontmatter is valid: every field is optional', () => {
+    const result = extractFile(resolve(pluginRoot, 'skills/no-fm/SKILL.md'));
 
     assert.equal(result.data['___has_frontmatter'], false);
-    assert.ok(result.errors.length > 0, 'should have at least one error');
-    assert.ok(
-      result.errors.some((e) => e.message.includes('no frontmatter')),
-      'error should mention missing frontmatter',
-    );
+    assert.deepEqual(result.errors, []);
     assert.equal(result.fileType, 'skill');
   });
 });
@@ -235,14 +230,14 @@ describe('classifyFile — skill subdirectory classification (story-028)', () =>
     );
   });
 
-  it('AC-5: files in unknown subdirectory → unknown', () => {
+  it('AC-5: files in any other skill subdirectory → reference', () => {
     assert.equal(
       classifyFile('skills/deploy/unknown-subdir/mystery.md', true),
-      'unknown',
+      'reference',
     );
     assert.equal(
       classifyFile('skills/deploy/custom-stuff/notes.md', true),
-      'unknown',
+      'reference',
     );
   });
 
@@ -355,7 +350,7 @@ describe('extractAll — plugin subdirectory discovery (story-028)', () => {
     }
   });
 
-  it('AC-5: unknown subdirectory classified as unknown', async () => {
+  it('AC-5: other skill subdirectory classified as reference', async () => {
     const results = await extractAll(
       [`${pluginRoot}/**/*.md`],
       [],
@@ -366,7 +361,7 @@ describe('extractAll — plugin subdirectory discovery (story-028)', () => {
       r.filePath.includes('unknown-subdir/mystery.md'),
     );
     assert.ok(unknownFile, 'should discover file in unknown subdirectory');
-    assert.equal(unknownFile!.fileType, 'unknown', 'unknown subdir → unknown type');
+    assert.equal(unknownFile!.fileType, 'reference', 'skill subdir → bundled reference');
   });
 });
 

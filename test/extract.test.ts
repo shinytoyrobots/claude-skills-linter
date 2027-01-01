@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { extractFile, extractAll } from '../src/extract.js';
 
 const fixtures = resolve(import.meta.dirname, 'fixtures');
@@ -39,7 +41,11 @@ describe('extractFile', () => {
   });
 
   it('AC-4: invalid YAML returns errors array with message and filePath', () => {
-    const filePath = resolve(fixtures, 'invalid-yaml.md');
+    // In a commands/ directory, where the runtime reads the frontmatter.
+    const dir = mkdtempSync(resolve(tmpdir(), 'extract-yaml-'));
+    mkdirSync(resolve(dir, 'commands'));
+    const filePath = resolve(dir, 'commands', 'broken.md');
+    copyFileSync(resolve(fixtures, 'invalid-yaml.md'), filePath);
     const result = extractFile(filePath);
 
     assert.ok(result.errors.length > 0, 'errors array should be non-empty');

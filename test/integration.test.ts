@@ -43,23 +43,18 @@ function parseJSON(stdout: string): ValidationResult[] {
 // ---------------------------------------------------------------------------
 describe('AC-1: lint plugin-format repo', () => {
   it('auto-detects plugin format and validates SKILL.md files', () => {
-    const { stdout, exitCode } = run(`lint ${PLUGIN_FIXTURES}`);
-    // Should detect plugin format and find SKILL.md files.
-    // The no-fm/SKILL.md has no frontmatter → parse error.
-    assert.equal(exitCode, 1, `expected exit 1, stdout: ${stdout}`);
-    assert.ok(stdout.includes('parse-error'), `expected parse-error in output: ${stdout}`);
-  });
-
-  it('validates frontmatter against skill schema', () => {
-    const { stdout } = run(`lint --format json ${PLUGIN_FIXTURES}`);
+    const { stdout, exitCode } = run(`lint --format json ${PLUGIN_FIXTURES}`);
     const results = parseJSON(stdout);
-    // no-fm/SKILL.md should produce a parse-error
-    const parseErrors = results.filter((r) => r.rule === 'parse-error');
-    assert.ok(parseErrors.length > 0, 'should find parse-error for SKILL.md with no frontmatter');
+    // no-fm/SKILL.md has no frontmatter: valid, with a nudge to add a description.
+    assert.ok(
+      results.some((r) => r.rule === 'missing-description' && r.filePath.includes('no-fm/SKILL.md')),
+      `expected missing-description for no-fm, got: ${stdout}`,
+    );
+    assert.equal(exitCode, 0);
   });
 
-  it('reports results and exits 1 when errors exist', () => {
-    const { exitCode } = run(`lint ${PLUGIN_FIXTURES}`);
+  it('exits 1 under --strict when warnings exist', () => {
+    const { exitCode } = run(`lint --strict ${PLUGIN_FIXTURES}`);
     assert.equal(exitCode, 1);
   });
 });
@@ -234,11 +229,11 @@ describe('AC-7: manifest validation in lint output', () => {
 // ---------------------------------------------------------------------------
 describe('AC-8: --format json exit codes', () => {
   it('exits 1 when JSON array contains errors', () => {
-    const { stdout, exitCode } = run(`lint --format json ${PLUGIN_FIXTURES}`);
-    const results = parseJSON(stdout);
-    const hasErrors = results.some((r) => r.severity === 'error');
-    assert.ok(hasErrors, 'should contain errors');
-    assert.equal(exitCode, 1);
+    const { stdout, exitCode } = run(`lint --format json ${GRAPH_FIXTURES}`);
+    const graph = run(`graph --format json ${GRAPH_FIXTURES}`);
+    const results = [...parseJSON(stdout), ...parseJSON(graph.stdout)];
+    assert.ok(results.some((r) => r.severity === 'error'), 'should contain errors');
+    assert.equal(exitCode === 1 || graph.exitCode === 1, true);
   });
 
   it('exits 0 when JSON array is clean', () => {
@@ -254,13 +249,11 @@ describe('AC-8: --format json exit codes', () => {
 // AC-9: committed plugin-format fixture produces expected results
 // ---------------------------------------------------------------------------
 describe('AC-9: plugin fixture known error profile', () => {
-  it('plugin fixture: 1 parse-error from SKILL.md with no frontmatter', () => {
-    const { stdout } = run(`lint --format json ${PLUGIN_FIXTURES}`);
-    const results = parseJSON(stdout);
-    const errors = results.filter((r) => r.severity === 'error');
-    assert.equal(errors.length, 1, `expected 1 error, got ${errors.length}: ${JSON.stringify(errors)}`);
-    assert.equal(errors[0].rule, 'parse-error');
-    assert.ok(errors[0].filePath.includes('no-fm/SKILL.md'));
+  it('plugin fixture: zero errors', () => {
+    const { stdout, exitCode } = run(`lint --format json ${PLUGIN_FIXTURES}`);
+    const errors = parseJSON(stdout).filter((r) => r.severity === 'error');
+    assert.deepEqual(errors, []);
+    assert.equal(exitCode, 0);
   });
 
   it('multi-plugin fixture: zero errors', () => {
@@ -276,10 +269,10 @@ describe('AC-9: plugin fixture known error profile', () => {
 // AC-10: legacy-format regression test
 // ---------------------------------------------------------------------------
 describe('AC-10: legacy-format regression', () => {
-  it('full fixtures dir produces expected results (53 files, 3 errors)', () => {
+  it('full fixtures dir produces expected results (53 files, 1 error)', () => {
     const { stdout, exitCode } = run(`lint ${FIXTURES}`);
     assert.ok(stdout.includes('53 files checked'), `expected "53 files checked" in: ${stdout}`);
-    assert.ok(stdout.includes('3 errors'), `expected "3 errors" in: ${stdout}`);
+    assert.ok(stdout.includes('1 error '), `expected "1 error" in: ${stdout}`);
     assert.equal(exitCode, 1);
   });
 

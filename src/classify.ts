@@ -25,6 +25,18 @@ export function skillReferencesIndex(segments: string[]): number {
 }
 
 /**
+ * Index of the directory a skill bundles a file in (`skills/{name}/{dir}/…`), or -1. Covers
+ * any directory except the ones Claude Code gives their own meaning. It also matches a
+ * plugin-level directory such as `skills/{suite}/_shared/`, which scopes it the same way.
+ */
+export function skillSubdirIndex(segments: string[]): number {
+  for (let i = segments.length - 2; i >= 2; i--) {
+    if (segments[i - 2] === 'skills' && !['agents', 'commands', 'context', 'skills'].includes(segments[i])) return i;
+  }
+  return -1;
+}
+
+/**
  * Classify a skill file by its path and frontmatter presence.
  *
  * Classification rules (in priority order):
@@ -33,7 +45,8 @@ export function skillReferencesIndex(segments: string[]): number {
  * 3. Inside `skills/{name}/references/` → reference
  * 4. Rightmost known directory segment → command | agent | context | skill
  * 5. Agent path + hasFrontmatter false → legacy-agent
- * 6. No match → unknown
+ * 6. Any other file inside a skill's subdirectory → reference
+ * 7. No match → unknown
  */
 export function classifyFile(
   filePath: string,
@@ -83,21 +96,12 @@ export function classifyFile(
     return hasFrontmatter ? 'agent' : 'legacy-agent';
   }
 
-  // Non-SKILL.md markdown in skills/ dirs:
-  // - Directly in skills/name/ → readme
-  // - In skills/name/subdir/ where subdir is not in SEGMENT_TYPE_MAP → unknown
-  //   (If the subdir were recognized, it would have overridden matchedType.)
+  // Non-SKILL.md markdown in skills/ dirs: a loose file is a readme, and a file in a
+  // subdirectory of the skill is one of its bundled resources.
   if (matchedType === 'skill') {
-    const skillsIdx = segments.lastIndexOf('skills');
-    // afterSkills = [skillName, ...subdirs, basename]
-    const afterSkills = segments.slice(skillsIdx + 1);
-    if (afterSkills.length > 2) {
-      // File is nested in a subdirectory of the skill folder, and that
-      // subdirectory is unrecognized (otherwise matchedType would not
-      // still be 'skill'). Classify as unknown.
-      return 'unknown';
-    }
-    return 'readme';
+    if (skillSubdirIndex(segments) !== -1) return 'reference';
+    const afterSkills = segments.slice(segments.lastIndexOf('skills') + 1);
+    return afterSkills.length > 2 ? 'unknown' : 'readme';
   }
 
   return matchedType;

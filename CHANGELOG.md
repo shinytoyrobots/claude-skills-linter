@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Marketplaces whose plugins live outside `plugins/` are now detected as `multi-plugin`, following `source` and `metadata.pluginRoot`. A repo that previously linted as `plugin` or `legacy-commands` for this reason will now lint as `multi-plugin`.
 - Marketplace entries with an object `source` (github, url, npm) are no longer `marketplace-manifest-error`.
 - A multi-plugin repo with nothing to check now says which directories it looked in.
+- A `SKILL.md` with no frontmatter is no longer a `parse-error`; it gets `missing-description`.
+- Files in any subdirectory of a skill (`assets/`, `scripts/`, …) are bundled `reference` files, so same-named files in two skills are not a `name-collision`. Unclassified files never collide either.
+- YAML errors are reported only for commands, agents and skills. Template files with placeholder frontmatter no longer fail.
+- `duplicate-content` no longer flags copies held by different plugins or bundled by different skills.
+- Paths into a working-directory dot folder (`./.dr/index.md`) are runtime state, not broken references.
 - `fable` is an accepted model, and `model-enum` is now a warning.
 
 ### Added
