@@ -4,8 +4,7 @@
   "title": "Claude Code Skill Frontmatter",
   "description": "JSON Schema for Claude Code SKILL.md plugin skill file frontmatter",
   "type": "object",
-  "required": ["name", "description"],
-  "properties": {
+    "properties": {
     "name": {
       "type": "string",
       "minLength": 1,
@@ -13,7 +12,6 @@
     },
     "description": {
       "type": "string",
-      "minLength": 1,
       "description": "Human-readable description of what the skill does"
     },
     "when_to_use": {

@@ -214,7 +214,7 @@ describe('validateFrontmatter', () => {
 
 describe('Level 1 rules', () => {
   // AC-1: Invalid model produces error.
-  it('model-enum: invalid model produces error', async () => {
+  it('model-enum: invalid model produces warning', async () => {
     const input = makeResult({
       fileType: 'command',
       data: {
@@ -226,7 +226,7 @@ describe('Level 1 rules', () => {
     const results = await validateFrontmatter([input], 1);
     const modelErrors = results.filter((r) => r.rule === 'model-enum');
     assert.ok(modelErrors.length > 0, `Expected a model-enum error, got: ${JSON.stringify(results)}`);
-    assert.equal(modelErrors[0].severity, 'error');
+    assert.equal(modelErrors[0].severity, 'warning');
     assert.ok(modelErrors[0].message.includes('gpt-4'));
   });
 
@@ -260,7 +260,7 @@ describe('Level 1 rules', () => {
   });
 
   // model-enum: works on agent files too.
-  it('model-enum: invalid model on agent file produces error', async () => {
+  it('model-enum: invalid model on agent file produces warning', async () => {
     const input = makeResult({
       fileType: 'agent',
       data: {
@@ -273,7 +273,7 @@ describe('Level 1 rules', () => {
     const results = await validateFrontmatter([input], 1);
     const modelErrors = results.filter((r) => r.rule === 'model-enum');
     assert.ok(modelErrors.length > 0, `Expected a model-enum error on agent, got: ${JSON.stringify(results)}`);
-    assert.equal(modelErrors[0].severity, 'error');
+    assert.equal(modelErrors[0].severity, 'warning');
   });
 
   // AC-2: Unknown tool produces warning.

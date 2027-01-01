@@ -69,8 +69,8 @@ function makeAgentResult(overrides: Partial<ExtractResult> & { data?: Record<str
 }
 
 describe('story-023: Level 1 rules for skill FileType', () => {
-  // AC-1: SKILL.md with invalid model value -> "model-enum" error at Level 1
-  it('AC-1: skill with invalid model reports model-enum error at Level 1', async () => {
+  // AC-1: SKILL.md with invalid model value -> "model-enum" warning at Level 1
+  it('AC-1: skill with invalid model reports model-enum warning at Level 1', async () => {
     const input = makeSkillResult({
       data: { model: 'gpt-4' },
     });
@@ -78,7 +78,7 @@ describe('story-023: Level 1 rules for skill FileType', () => {
     const results = await validateFrontmatter([input], 1);
     const modelErrors = results.filter((r) => r.rule === 'model-enum');
     assert.ok(modelErrors.length > 0, `Expected model-enum error, got: ${JSON.stringify(results)}`);
-    assert.equal(modelErrors[0].severity, 'error');
+    assert.equal(modelErrors[0].severity, 'warning');
     assert.ok(modelErrors[0].message.includes('gpt-4'));
   });
 

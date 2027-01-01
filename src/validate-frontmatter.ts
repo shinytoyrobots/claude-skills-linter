@@ -194,6 +194,22 @@ function checkPortableName(result: ExtractResult): ValidationResult[] {
   }];
 }
 
+/**
+ * In portable mode, `name` and `description` are required: the Skills API and claude.ai
+ * upload reject a skill without them, although Claude Code loads it.
+ */
+function checkPortableRequired(result: ExtractResult): ValidationResult[] {
+  if (result.fileType !== 'skill') return [];
+  return ['name', 'description']
+    .filter((field) => !result.data[field])
+    .map((field) => ({
+      filePath: result.filePath,
+      rule: 'portable-missing-field',
+      severity: 'warning' as const,
+      message: `"${field}" is required by the Skills API and claude.ai upload`,
+    }));
+}
+
 /** A rule definition with the x-skill-lint-level extension. */
 export interface LevelRule {
   given: string;
@@ -208,7 +224,7 @@ export interface LevelRule {
 
 /** Default config values used when no config is provided. */
 const DEFAULT_CONFIG: Pick<Config, 'models' | 'tools' | 'limits'> = {
-  models: ['opus', 'sonnet', 'haiku'],
+  models: ['opus', 'sonnet', 'haiku', 'fable'],
   tools: { mcp_pattern: 'mcp__*', custom: [] },
   limits: { max_file_size: 15360 },
 };
@@ -221,6 +237,7 @@ const DEFAULT_CONFIG: Pick<Config, 'models' | 'tools' | 'limits'> = {
  * - required-fields-agent: JSON Schema validation for agent frontmatter
  * - required-fields-skill: JSON Schema validation for skill (SKILL.md) frontmatter
  * - non-empty-body: Checks ___body_length > 0
+ * - missing-description: Warns when a skill has no description
  *
  * Level 1 rules:
  * - model-enum: Checks model value is in config.models list
@@ -242,6 +259,15 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
     const bodyLength = target['___body_length'];
     if (typeof bodyLength === 'number' && bodyLength <= 0) {
       return [{ message: 'File body must not be empty' }];
+    }
+    return [];
+  };
+
+  /** Custom inline function: Claude Code recommends a description but doesn't require one. */
+  const missingDescriptionFn = (targetVal: unknown): Array<{ message: string }> => {
+    const description = (targetVal as Record<string, unknown>)['description'];
+    if (description === undefined || description === null || description === '') {
+      return [{ message: 'no description; Claude falls back to the first line of the body when deciding whether to use the skill' }];
     }
     return [];
   };
@@ -414,6 +440,16 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
       extensions: level0Extensions,
     },
 
+    'missing-description': {
+      given: '$',
+      severity: 1,
+      message: '{{error}}',
+      then: {
+        function: missingDescriptionFn,
+      },
+      extensions: level0Extensions,
+    },
+
     // Level 1 rules
     'skill-name-format': {
       given: '$.name',
@@ -437,7 +473,7 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
 
     'model-enum': {
       given: '$.model',
-      severity: 0,
+      severity: 1,
       message: '{{error}}',
       then: {
         function: modelEnumFn,
@@ -518,7 +554,7 @@ function getRulesForFileType(fileType: string): Set<string> {
       ]);
     case 'skill':
       return new Set([
-        'required-fields-skill', 'non-empty-body',
+        'required-fields-skill', 'non-empty-body', 'missing-description',
         'skill-name-format', 'skill-name-length', 'model-enum', 'unknown-tool', 'tools-not-in-body', 'file-size-limit', 'effort-invalid',
         'description-budget',
       ]);
@@ -639,7 +675,7 @@ export async function validateFrontmatter(
 
     // SR-012: portable-mode findings run regardless of --level, only when enabled.
     if (opts?.portable) {
-      for (const pf of [...checkPortableFields(result), ...checkPortableName(result)]) {
+      for (const pf of [...checkPortableRequired(result), ...checkPortableFields(result), ...checkPortableName(result)]) {
         validationResults.push({ ...pf, effectiveLevel });
       }
     }

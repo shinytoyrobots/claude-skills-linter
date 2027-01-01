@@ -182,9 +182,9 @@ describe("agent.schema.json — required fields (AC-3, AC-5)", () => {
 describe("agent.schema.json — optional field types (AC-4)", () => {
   const validate = ajv.compile(agentSchema);
 
-  it("tools as string fails", () => {
+  it("tools as comma-delimited string passes", () => {
     const data = { name: "a", description: "b", tools: "Read, Write" };
-    assert.equal(validate(data), false);
+    assert.equal(validate(data), true);
   });
 
   it("tools with non-string items fails", () => {

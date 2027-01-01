@@ -72,7 +72,7 @@ Three unlisted plugins (valid `plugin.json` but not declared in the root `market
 
 The lint pass found 34 type errors across the same 139-file suite — `argument-hint` values parsed as YAML arrays instead of strings, `tools` fields as comma-separated strings instead of arrays.
 
-Claude Code tolerates all of them. Skills work fine. The linter is being opinionated about structure, enforcing that frontmatter conforms to a schema. That matters when you're sharing skills, publishing to a marketplace, or building tooling that expects consistent types. For personal skills that just work, graph validation is where the real value lives.
+Claude Code tolerates all of them. Skills work fine. The linter is being opinionated about structure, enforcing that frontmatter conforms to a schema. Since 0.8.0 it no longer errors on what Claude Code documents as valid: a skill without `name` or `description`, or an agent's `tools` written as a comma-delimited string. That matters when you're sharing skills, publishing to a marketplace, or building tooling that expects consistent types. For personal skills that just work, graph validation is where the real value lives.
 
 The 4 YAML parse errors, on the other hand, are genuinely broken. The frontmatter can't be read at all.
 
@@ -119,7 +119,7 @@ Validates YAML frontmatter against file-type schemas:
 |-----------|----------------|-----------------|
 | Command | `description` | `model`, `allowed-tools`, `argument-hint`, `context`, `agent`, `effort`, `hooks`, `compatibility`, `metadata` |
 | Agent | `name`, `description` | `model`, `tools`, `context`, `agent`, `effort`, `hooks`, `compatibility`, `metadata` |
-| Skill | `name`, `description` | `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`, `user-invocable`, `background`, `model`, `context`, `agent`, `effort`, `hooks`, `shell`, `paths`, `allowed-tools`, `disallowed-tools`, `license`, `compatibility`, `metadata` |
+| Skill | *(none)*; `description` recommended | `name`, `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`, `user-invocable`, `background`, `model`, `context`, `agent`, `effort`, `hooks`, `shell`, `paths`, `allowed-tools`, `disallowed-tools`, `license`, `compatibility`, `metadata` |
 | Context | *(none)* | — |
 
 #### Modern Frontmatter Fields
@@ -136,7 +136,9 @@ These fields are supported across all file types (command, agent, skill):
 | `metadata` | `object` | Arbitrary key-value metadata for tooling and marketplace use |
 | `allowed-tools` | `array` or `string` | Tools the skill can use. Supports glob patterns like `mcp__*` and `Bash(*)` for broad matching, or specific tool names for fine-grained control |
 
-At Level 1: model enum validation, known tool verification (including `Bash(python*)` pattern syntax), tool-to-body consistency, file size limits, `effort` value validation, skill name format and length (64 characters max).
+A skill with no `description` gets a `missing-description` warning at Level 0. `name` defaults to the directory name.
+
+At Level 1: model enum validation (warning), known tool verification (including `Bash(python*)` pattern syntax), tool-to-body consistency, file size limits, `effort` value validation, skill name format and length (64 characters max).
 
 Skills also get two warnings that explain how Claude Code will actually treat them:
 
@@ -147,6 +149,7 @@ Skills also get two warnings that explain how Claude Code will actually treat th
 
 Claude Code accepts more than the open Agent Skills spec does. `--portable` flags what won't survive an upload to claude.ai or the Skills API:
 
+- **`portable-missing-field`** — a skill without `name` or `description`, which those upload paths require.
 - **`non-portable-field`** — any frontmatter field outside `name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`.
 - **`non-portable-name`** — skill names containing `anthropic` or `claude`, which those upload paths reject. Claude Code itself loads them, so this is off unless you ask for portability.
 
@@ -168,7 +171,7 @@ Skills mature. The quality bar should mature with them.
 
 | Level | What It Adds | When |
 |-------|-------------|------|
-| **0** | Valid YAML, required fields, non-empty body | New skills, prototyping |
+| **0** | Valid YAML, required fields, field types, non-empty body | New skills, prototyping |
 | **1** | Model enum, known tools, tool-in-body check, file size limits, skill name format and length | Established skills, shared suites |
 
 Declare per file:
@@ -337,7 +340,7 @@ levels:
 # Auto-detected if omitted
 # format: legacy-commands | plugin | multi-plugin | project-skills | suite-monorepo
 
-models: [opus, sonnet, haiku]
+models: [opus, sonnet, haiku, fable]
 
 tools:
   mcp_pattern: "mcp__*"

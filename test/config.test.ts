@@ -35,7 +35,7 @@ describe('loadConfig', () => {
     assert.equal(config.default_level, 0);
     assert.deepEqual(config.levels, {});
     assert.deepEqual(config.tools, { mcp_pattern: 'mcp__*', custom: [] });
-    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku']);
+    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku', 'fable']);
     assert.deepEqual(config.limits, { max_file_size: 15360 });
     assert.deepEqual(config.ignore, ['**/README.md']);
     assert.equal(config.prefixes, 'PREFIXES.md');
@@ -108,7 +108,7 @@ describe('loadConfig', () => {
     assert.equal(config.skills_root, '.');
     assert.equal(config.default_level, 0);
     assert.deepEqual(config.levels, {});
-    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku']);
+    assert.deepEqual(config.models, ['opus', 'sonnet', 'haiku', 'fable']);
   });
 
   // AC-7: Unknown keys -> ignored without error
