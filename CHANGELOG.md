@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`compatibility-length`** (Level 1), **`paths-in-command`** (Level 1), **`agent-name`** and **`unloadable-name`** warnings for things Claude Code ignores or refuses to load without saying so.
 - Current built-in tools are recognized, including `TaskCreate`/`TaskGet`/`TaskList`/`TaskUpdate`, which were wrongly dropped as retired.
 - **`--plugin-validate-profile directory`** runs the official validator with the plugin directory's submission checks, per plugin in a marketplace repo. `--strict` is now forwarded to the validator, and its `advice` entries are reported.
+- **`--config <path>`** on `lint` and `graph`.
 - **`portable-missing-field`** warning (`--portable`) for a skill without `name` or `description`.
 - **`reference` file type** with the identity `skills/{skill}/references/{path}`.
 - **`--fail-on-empty`** on `lint` and `graph` — exit 1 when no files were checked, so a gate can't pass by scanning nothing.

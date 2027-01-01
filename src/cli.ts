@@ -56,6 +56,10 @@ const cli = yargs(hideBin(process.argv))
           type: 'boolean',
           default: false,
         })
+        .option('config', {
+          describe: 'Config file to use instead of .skill-lint.yaml',
+          type: 'string',
+        })
         .option('fail-on-empty', {
           describe: 'Exit 1 when no files were checked',
           type: 'boolean',
@@ -84,6 +88,7 @@ const cli = yargs(hideBin(process.argv))
           runPluginValidate: argv.runPluginValidate,
           pluginValidateProfile: argv.pluginValidateProfile,
           failOnEmpty: argv.failOnEmpty,
+          config: argv.config,
         });
         // Not process.exit(): it drops output still queued for a pipe.
         process.exitCode = exitCode;
@@ -117,6 +122,10 @@ const cli = yargs(hideBin(process.argv))
           type: 'boolean',
           default: false,
         })
+        .option('config', {
+          describe: 'Config file to use instead of .skill-lint.yaml',
+          type: 'string',
+        })
         .option('fail-on-empty', {
           describe: 'Exit 1 when no files were checked',
           type: 'boolean',
@@ -129,6 +138,7 @@ const cli = yargs(hideBin(process.argv))
           format: argv.format,
           strict: argv.strict,
           failOnEmpty: argv.failOnEmpty,
+          config: argv.config,
         });
         // Not process.exit(): it drops output still queued for a pipe.
         process.exitCode = exitCode;

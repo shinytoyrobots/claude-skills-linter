@@ -36,6 +36,8 @@ export interface LintOptions {
   pluginValidateProfile?: 'directory';
   /** Exit 1 instead of 0 when no files were checked. */
   failOnEmpty?: boolean;
+  /** Config file to use instead of `.skill-lint.yaml` in the root. */
+  config?: string;
 }
 
 /** Input to the shared validation pipeline. */
@@ -186,7 +188,7 @@ function resolveRootDir(firstPath: string | undefined): string {
 
 export async function runLint(options: LintOptions): Promise<number> {
   const rootDir = resolveRootDir(options.paths?.[0]);
-  const config = loadConfig(rootDir);
+  const config = loadConfig(rootDir, options.config);
   const format = detectFormat(rootDir, config);
 
   // --changed-only branch: lint only files changed since base ref.
