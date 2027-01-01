@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, dirname, resolve, relative, isAbsolute } from 'node:path';
 import type { ExtractResult, Config, RepoFormat, ValidationResult } from './types.js';
-import { skillReferencesIndex } from './classify.js';
+import { skillSubdirIndex } from './classify.js';
 import { tokenizeAllowedTools, checkNameDirMismatch } from './validate-frontmatter.js';
 
 /**
@@ -138,8 +138,8 @@ function canonicalName(filePath: string, fileType: string): string {
   // in two skills don't collide, and a flat `context/{name}` path can't resolve to it.
   if (fileType === 'reference') {
     const segments = filePath.split('/');
-    const idx = skillReferencesIndex(segments);
-    return `skills/${segments[idx - 1]}/references/${segments.slice(idx + 1).join('/')}`;
+    const idx = skillSubdirIndex(segments);
+    return `skills/${segments[idx - 1]}/${segments.slice(idx).join('/')}`;
   }
   // For skill files (SKILL.md), identity comes from the parent directory name
   // (the skill folder), not the filename — every skill file is named SKILL.md
@@ -176,12 +176,14 @@ function buildCanonicalIndex(files: ExtractResult[]): CanonicalIndex {
     if (file.errors.length > 0) continue;
     const cn = canonicalName(file.filePath, file.fileType);
     const existing = nameToPath.get(cn);
-    if (existing !== undefined) {
+    // Bundled resources and unclassified files are never installed over one another.
+    const installable = file.fileType !== 'unknown' && skillSubdirIndex(file.filePath.split('/')) === -1;
+    if (existing !== undefined && installable) {
       // Collision — track both files.
       const list = collisions.get(cn) ?? [existing];
       list.push(file.filePath);
       collisions.set(cn, list);
-    } else {
+    } else if (existing === undefined) {
       nameToPath.set(cn, file.filePath);
     }
   }
@@ -699,6 +701,14 @@ function resolveAllRefs(
  * Detect broken references: references that don't resolve to any file
  * via canonical name lookup or relative path resolution.
  */
+/**
+ * `./.name/…` is a dot-directory in the user's working directory, which a skill creates as it
+ * runs (`./.dr/index.md`). It isn't a bundled file, so its absence says nothing.
+ */
+function isRuntimeStatePath(raw: string): boolean {
+  return /^\.\/\.[^./][^/]*\//.test(raw);
+}
+
 function detectBrokenRefs(
   files: ExtractResult[],
   index: CanonicalIndex,
@@ -731,6 +741,7 @@ function detectBrokenRefs(
           ...(line !== undefined ? { line } : {}),
         });
       } else if (ref.isRelative) {
+        if (isRuntimeStatePath(ref.raw)) continue;
         // Relative ref that didn't resolve.
         const line = findLine(bodyText, ref.raw);
         const absPath = rootDir
@@ -912,7 +923,7 @@ function detectSkillBundleRefs(
       ) continue;
       if (seen.has(raw)) continue;
       seen.add(raw);
-      if (isSkippableRef(raw)) continue;
+      if (isSkippableRef(raw) || isRuntimeStatePath(raw)) continue;
       if (!isBundleShaped(raw, fromLink)) continue;
       // A bare prose path to a runtime-output file (e.g. a `.tsv` the skill writes) is a
       // mention, not a bundled resource — skip. Explicit refs (links/${VAR}/Bash) still check.
@@ -1046,12 +1057,42 @@ function detectOrphans(
   return results;
 }
 
+/** The nearest directory at or below `rootDir` that holds a plugin.json, else `rootDir`. */
+function owningPlugin(filePath: string, rootDir: string | undefined): string {
+  if (!rootDir) return '';
+  const root = resolve(rootDir);
+  let dir = dirname(resolve(filePath));
+  while (dir.startsWith(root) && dir !== root) {
+    if (existsSync(resolve(dir, '.claude-plugin', 'plugin.json'))) return dir;
+    dir = dirname(dir);
+  }
+  return root;
+}
+
+/** The skill directory a file is bundled in, if it is bundled. */
+function bundlingSkill(filePath: string): string | undefined {
+  const segments = filePath.split('/');
+  const idx = skillSubdirIndex(segments);
+  return idx === -1 ? undefined : segments.slice(0, idx).join('/');
+}
+
+/**
+ * Copies that are supposed to exist: a plugin has to be self-contained, and so does a skill,
+ * so each carries its own copy of what it shares with another.
+ */
+function isExpectedCopy(a: string, b: string, rootDir: string | undefined): boolean {
+  if (owningPlugin(a, rootDir) !== owningPlugin(b, rootDir)) return true;
+  const skillA = bundlingSkill(a);
+  const skillB = bundlingSkill(b);
+  return skillA !== undefined && skillB !== undefined && skillA !== skillB;
+}
+
 /**
  * Detect files with byte-identical content using SHA-256 hashing.
  */
-function detectDuplicates(files: ExtractResult[]): ValidationResult[] {
+function detectDuplicates(files: ExtractResult[], rootDir: string | undefined): ValidationResult[] {
   const results: ValidationResult[] = [];
-  const hashMap = new Map<string, string>(); // hash → first file path
+  const hashMap = new Map<string, string[]>(); // hash → file paths seen
 
   for (const file of files) {
     if (file.errors.length > 0) continue;
@@ -1070,7 +1111,9 @@ function detectDuplicates(files: ExtractResult[]): ValidationResult[] {
     const content = JSON.stringify(nonSynthetic) + '\n' + bodyText;
     const hash = createHash('sha256').update(content).digest('hex');
 
-    const existing = hashMap.get(hash);
+    const seen = hashMap.get(hash) ?? [];
+    hashMap.set(hash, [...seen, file.filePath]);
+    const existing = seen.find((other) => !isExpectedCopy(other, file.filePath, rootDir));
     if (existing !== undefined) {
       results.push({
         filePath: file.filePath,
@@ -1078,8 +1121,6 @@ function detectDuplicates(files: ExtractResult[]): ValidationResult[] {
         severity: 'warning',
         message: `Duplicate content — identical to "${existing}"`,
       });
-    } else {
-      hashMap.set(hash, file.filePath);
     }
   }
 
@@ -1276,7 +1317,7 @@ export function validateGraph(
 
   // Duplicate content (only if enabled).
   if (config.graph.detect_duplicates) {
-    results.push(...detectDuplicates(files));
+    results.push(...detectDuplicates(files, rootDir));
   }
 
   // Cycle detection (only if enabled).

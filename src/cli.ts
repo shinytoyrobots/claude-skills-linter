@@ -80,7 +80,8 @@ const cli = yargs(hideBin(process.argv))
           runPluginValidate: argv.runPluginValidate,
           failOnEmpty: argv.failOnEmpty,
         });
-        process.exit(exitCode);
+        // Not process.exit(): it drops output still queued for a pipe.
+        process.exitCode = exitCode;
       } catch (err) {
         if (err instanceof ConfigError || err instanceof ChangedFilesError) {
           process.stderr.write(`${err.message}\n`);
@@ -124,7 +125,8 @@ const cli = yargs(hideBin(process.argv))
           strict: argv.strict,
           failOnEmpty: argv.failOnEmpty,
         });
-        process.exit(exitCode);
+        // Not process.exit(): it drops output still queued for a pipe.
+        process.exitCode = exitCode;
       } catch (err) {
         if (err instanceof ConfigError) {
           process.stderr.write(`${err.message}\n`);

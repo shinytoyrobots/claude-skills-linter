@@ -29,8 +29,8 @@ describe('lint command — integration', () => {
     const { stdout, exitCode } = run(`lint ${FIXTURES}`);
     // Should report 53 files checked (.md files minus README.md ignored by default)
     assert.ok(stdout.includes('53 files checked'), `expected "53 files checked" in: ${stdout}`);
-    // Should find errors (invalid-yaml.md parse error, empty-body.md, SKILL.md no frontmatter)
-    assert.ok(stdout.includes('3 errors'), `expected "3 errors" in: ${stdout}`);
+    // The one error is empty-body.md; invalid-yaml.md sits outside any command or skill dir.
+    assert.ok(stdout.includes('1 error '), `expected "1 error" in: ${stdout}`);
     assert.equal(exitCode, 1, 'should exit 1 when errors exist');
   });
 

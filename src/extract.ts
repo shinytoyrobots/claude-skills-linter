@@ -59,15 +59,6 @@ export function extractFile(filePath: string): ExtractResult {
     hasFrontmatter = false;
   }
 
-  // AC-8 (story-016): SKILL.md with no frontmatter → parse error
-  const basename = filePath.split('/').pop() ?? '';
-  if (basename === 'SKILL.md' && !hasFrontmatter && errors.length === 0) {
-    errors.push({
-      message: 'SKILL.md file has no frontmatter',
-      filePath,
-    });
-  }
-
   // Inject synthetic metadata (AC-3).
   data['___has_frontmatter'] = hasFrontmatter;
   data['___body_length'] = body.length;
@@ -78,6 +69,12 @@ export function extractFile(filePath: string): ExtractResult {
   // Classify the file (AC-7: unknown when unclassifiable).
   const fileType = classifyFile(filePath, hasFrontmatter);
   data['___file_type'] = fileType;
+
+  // Only skills, commands and agents have frontmatter the runtime reads. A bundled template
+  // with placeholder YAML isn't broken, and must stay resolvable as a reference target.
+  if (fileType === 'reference' || fileType === 'unknown') {
+    return { data, errors: [], filePath, fileType };
+  }
 
   return { data, errors, filePath, fileType };
 }

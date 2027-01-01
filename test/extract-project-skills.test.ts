@@ -45,10 +45,10 @@ describe('classifyFile — .claude/skills/ paths (story-032)', () => {
     );
   });
 
-  it('AC-2: unknown subdir in .claude/skills/ → unknown', () => {
+  it('AC-2: other subdir in .claude/skills/ → reference', () => {
     assert.equal(
       classifyFile('.claude/skills/deploy/custom-stuff/notes.md', true),
-      'unknown',
+      'reference',
     );
   });
 });
