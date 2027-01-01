@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Piped `--format json` output is no longer cut off at 64 KB on large repos.
 - `--changed-only` now includes renamed files (`--diff-filter=ACMR`). A moved file with a small edit was skipped, so a rename-only change linted nothing.
 - `npm install` from a git ref now builds `dist/` through a `prepare` script. `dist/` stopped being committed after 0.3.0, which left git-pinned installs without a working binary.
 
