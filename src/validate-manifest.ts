@@ -4,7 +4,8 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, isAbsolute } from 'node:path';
+import { basename, join, isAbsolute } from 'node:path';
+import { listedPluginRoots, pluginDirsOnDisk, pluginRoots, resolvePluginSource } from './plugin-roots.js';
 import type { Config, RepoFormat, ValidationResult } from './types.js';
 
 /** Parsed marketplace.json structure. */
@@ -128,15 +129,8 @@ function checkClaudePluginContents(
 ): void {
   const dirs = [join(rootDir, '.claude-plugin')];
   if (format === 'multi-plugin') {
-    const pluginsDir = join(rootDir, 'plugins');
-    if (existsSync(pluginsDir)) {
-      try {
-        for (const e of readdirSync(pluginsDir, { withFileTypes: true })) {
-          if (e.isDirectory()) dirs.push(join(pluginsDir, e.name, '.claude-plugin'));
-        }
-      } catch {
-        // unreadable plugins/ -- nothing to add
-      }
+    for (const plugin of pluginRoots(rootDir)) {
+      if (plugin !== '.') dirs.push(join(rootDir, plugin, '.claude-plugin'));
     }
   }
 
@@ -214,12 +208,13 @@ function validateMarketplaceFields(
           message: `marketplace.json plugins[${i}] missing required field "name" (string)`,
         });
       }
-      if (typeof entry.source !== 'string') {
+      // An object source (github, url, npm, …) is a remote plugin: valid, and not ours to check.
+      if (typeof entry.source !== 'string' && (typeof entry.source !== 'object' || entry.source === null)) {
         results.push({
           filePath,
           rule: 'marketplace-manifest-error',
           severity: 'error',
-          message: `marketplace.json plugins[${i}] missing required field "source" (string)`,
+          message: `marketplace.json plugins[${i}] missing required field "source" (string or object)`,
         });
       }
     }
@@ -263,7 +258,7 @@ function validatePluginSource(
   }
 
   // AC-2: Check that source directory exists.
-  const resolved = join(rootDir, source);
+  const resolved = resolvePluginSource(rootDir, source);
   if (!existsSync(resolved)) {
     results.push({
       filePath: marketplacePath,
@@ -286,7 +281,7 @@ function validateMultiPluginManifests(
   for (const entry of pluginEntries) {
     const source = entry.source as string;
     const marketplaceName = entry.name as string;
-    const pluginJsonPath = join(rootDir, source, '.claude-plugin', 'plugin.json');
+    const pluginJsonPath = join(resolvePluginSource(rootDir, source), '.claude-plugin', 'plugin.json');
 
     // AC-6: Check plugin.json exists.
     if (!existsSync(pluginJsonPath)) {
@@ -388,42 +383,18 @@ function checkUnlistedPlugins(
   pluginEntries: PluginEntry[],
   results: ValidationResult[],
 ): void {
-  const pluginsDir = join(rootDir, 'plugins');
-  if (!existsSync(pluginsDir)) return;
+  const listed = new Set(listedPluginRoots(rootDir));
 
-  let subdirs: string[];
-  try {
-    subdirs = readdirSync(pluginsDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
-  } catch {
-    return;
-  }
-
-  // Build set of listed source directories (normalized to directory name under plugins/).
-  const listedSources = new Set(
-    pluginEntries
-      .map((e) => e.source as string)
-      .filter((s) => s.startsWith('plugins/'))
-      .map((s) => {
-        // Extract the directory name: "plugins/foo" -> "foo", "plugins/foo/bar" -> "foo"
-        const parts = s.replace(/^plugins\//, '').split('/');
-        return parts[0];
-      }),
-  );
-
-  for (const subdir of subdirs) {
-    const pluginJsonPath = join(pluginsDir, subdir, '.claude-plugin', 'plugin.json');
-    if (!existsSync(pluginJsonPath)) continue;
-
-    if (!listedSources.has(subdir)) {
-      results.push({
-        filePath: pluginJsonPath,
-        rule: 'unlisted-plugin',
-        severity: 'warning',
-        message: `plugin "${subdir}" has a plugin.json but is not listed in marketplace.json`,
-      });
-    }
+  for (const plugin of pluginDirsOnDisk(rootDir)) {
+    if (listed.has(plugin)) continue;
+    // A plugin nested inside a listed directory belongs to that plugin.
+    if (pluginEntries.length > 0 && [...listed].some((l) => l !== '.' && plugin.startsWith(`${l}/`))) continue;
+    results.push({
+      filePath: join(rootDir, plugin, '.claude-plugin', 'plugin.json'),
+      rule: 'unlisted-plugin',
+      severity: 'warning',
+      message: `plugin "${basename(plugin)}" has a plugin.json but is not listed in marketplace.json`,
+    });
   }
 }
 
@@ -437,7 +408,7 @@ function checkMultiPluginSkillFiles(
 ): void {
   for (const entry of pluginEntries) {
     const source = entry.source as string;
-    const skillsDir = join(rootDir, source, 'skills');
+    const skillsDir = join(resolvePluginSource(rootDir, source), 'skills');
     if (!existsSync(skillsDir)) continue;
 
     let subdirs: string[];

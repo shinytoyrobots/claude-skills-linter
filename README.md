@@ -212,7 +212,7 @@ claude-skill-lint auto-detects your repository structure. Five formats are suppo
 | **legacy-commands** | `commands/`, `agents/`, `context/` at repo root | No `.claude-plugin/` directory |
 | **project-skills** | `.claude/skills/{name}/SKILL.md` | `.claude/skills/` with `SKILL.md` files |
 | **plugin** | `skills/{name}/SKILL.md` with marketplace manifest, or a single plugin with a root `SKILL.md` | `.claude-plugin/marketplace.json` at root, or `.claude-plugin/plugin.json` plus a root `SKILL.md` / `skills/` |
-| **multi-plugin** | `plugins/{name}/skills/{skill}/SKILL.md` | Plugin subdirectories with `.claude-plugin/plugin.json` |
+| **multi-plugin** | `{plugin}/skills/{skill}/SKILL.md`, with `{plugin}` wherever `marketplace.json` sources point (`plugins/{name}` or elsewhere) | `marketplace.json` plus plugin subdirectories with `.claude-plugin/plugin.json` |
 
 | **suite-monorepo** | `{suite}/commands/*.md` and `{suite}/skills/{name}/SKILL.md`, side by side | Never detected; set `format: suite-monorepo` |
 

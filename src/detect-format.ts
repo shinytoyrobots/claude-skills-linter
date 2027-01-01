@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigError } from './config.js';
+import { hasSubPlugins } from './plugin-roots.js';
 import type { Config, RepoFormat } from './types.js';
 
 const VALID_FORMATS: readonly RepoFormat[] = ['legacy-commands', 'plugin', 'multi-plugin', 'project-skills', 'suite-monorepo'];
@@ -51,8 +52,8 @@ export function detectFormat(rootDir: string, config: Config): RepoFormat {
     }
 
     if (marketplaceValid) {
-      // AC-1: Check for multi-plugin (plugins/*/.claude-plugin/plugin.json)
-      if (hasMultiPlugin(rootDir)) {
+      // AC-1: Check for multi-plugin: plugins below the root, wherever marketplace.json puts them
+      if (hasSubPlugins(rootDir)) {
         return 'multi-plugin';
       }
 
@@ -87,27 +88,6 @@ export function detectFormat(rootDir: string, config: Config): RepoFormat {
     `Warning: No recognized repo format signals found, defaulting to legacy-commands\n`,
   );
   return 'legacy-commands';
-}
-
-/**
- * Check if any subdirectory of plugins/ contains .claude-plugin/plugin.json.
- */
-function hasMultiPlugin(rootDir: string): boolean {
-  const pluginsDir = join(rootDir, 'plugins');
-  if (!existsSync(pluginsDir)) return false;
-
-  let entries: string[];
-  try {
-    entries = readdirSync(pluginsDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
-  } catch {
-    return false;
-  }
-
-  return entries.some((name) =>
-    existsSync(join(pluginsDir, name, '.claude-plugin', 'plugin.json')),
-  );
 }
 
 /** Check if any subdirectory of .claude/skills/ contains a SKILL.md file. */

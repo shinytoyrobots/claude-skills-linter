@@ -1,3 +1,4 @@
+import { pluginRoots } from './plugin-roots.js';
 import { readFileSync, existsSync } from 'node:fs';
 import matter from 'gray-matter';
 import { glob } from 'glob';
@@ -97,17 +98,14 @@ function pluginPatterns(root: string): string[] {
 }
 
 /**
- * Build glob patterns for multi-plugin format discovery.
- *
- * Multi-plugin: plugins/{p}/skills/**\/*.md (all markdown in skill dirs),
- * plugins/{p}/context/{n}.md, plugins/{p}/agents/{n}.md
+ * Build glob patterns for multi-plugin format discovery, per plugin directory:
+ * skills/**\/*.md (all markdown in skill dirs), context/{n}.md, agents/{n}.md
  */
 function multiPluginPatterns(root: string): string[] {
-  return [
-    `${root}/plugins/*/skills/**/*.md`,
-    `${root}/plugins/*/context/*.md`,
-    `${root}/plugins/*/agents/*.md`,
-  ];
+  return pluginRoots(root).flatMap((plugin) => {
+    const base = plugin === '.' ? root : `${root}/${plugin}`;
+    return [`${base}/skills/**/*.md`, `${base}/context/*.md`, `${base}/agents/*.md`];
+  });
 }
 
 /**
