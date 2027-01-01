@@ -1,279 +1,149 @@
-# Plan: skill-lint — CI Test Suite for Claude Code Skills
+# Plan: claude-skill-lint 0.8.0
 
-## Context
+Written 2027-01-01 from the audit of 0.7.1 + `[Unreleased]` against Claude Code 2.1.358 and the
+current docs (code.claude.com). Not started. Replaces the original March 2026 plan, which is in
+git history.
 
-No testing or linting tool exists for Claude Code skills. The `~/Development/claude-skills` repo has ~167 markdown files (106 commands, 23 agents, 26 context files) with zero automated validation. Research found 7 broken agent references in the live system that would cause runtime failures. This tool catches structural bugs deterministically in CI, while the existing `/te-review` skill remains the on-demand deep audit for LLM-dependent checks.
+## Goal
 
-## Architecture
+Get the linter back to "no valid skill is reported as an error" (INV-1), make it read the
+`skill-suites` layout correctly, refresh the lists that have gone stale, and ship the two months
+of unreleased work.
 
-Two automated layers + on-demand audit:
+Out of scope for 0.8.0: new agent-field validation beyond the fixes below, re-implementing
+anything `claude plugin validate` owns, and any change to `/sk-review`.
 
-```
-Pre-commit (<2s)  → frontmatter validation (gray-matter + Spectral)
-CI pipeline (~30s) → cross-file graph validation (custom Node script)
-On-demand          → /te-review for LLM-dependent checks (unchanged)
-```
+## Work, in order
 
-Progressive profiles (`quality_level` 0-3 in frontmatter) with anti-regression ratchet.
+Each numbered item is one PR with tests and eval fixtures. Items 1 to 3 are the release
+blockers; 4 to 7 can slip to 0.8.1 if they grow.
 
-## Repo Strategy
+### 1. Remove false errors on valid files (INV-1)
 
-**Separate repo from day one**: `~/Development/skill-lint` as a standalone npm package. The `claude-skills` repo consumes it as a devDependency and provides `.skill-lint.yaml` config + Husky pre-commit hook. This makes the tool open-source-ready from the start.
+| Case | Today | Change |
+|------|-------|--------|
+| `SKILL.md` without `name` | error `required-fields-skill` | Drop `name` from `required` in `schemas/skill.schema.json`. Claude Code defaults it to the directory name. |
+| `SKILL.md` without `description` | error | Downgrade to a warning (new rule `missing-description`, level 0). Docs call it recommended, not required. |
+| `model: fable` | error `model-enum` at level 1 | Add `fable` to the default `models` in `src/config.ts` and `src/validate-frontmatter.ts`, and to the README config sample. |
+| Agent `tools: Read, Glob, Grep` | schema error (array only) | Accept string or array in `schemas/agent.schema.json`, same `oneOf` as skill `allowed-tools`. |
 
-```
-~/Development/skill-lint/              # the tool (standalone, npm-publishable)
-  package.json                         # bin: skill-lint
-  bin/cli.js                           # entry point
-  src/
-    classify.js                        # path-based file type detection
-    extract.js                         # gray-matter parse → in-memory array
-    validate-frontmatter.js            # Spectral programmatic API wrapper
-    validate-graph.js                  # cross-file reference validator
-    profiles.js                        # quality_level enforcement + ratchet
-    reporter.js                        # terminal, JSON, GitHub annotation formats
-    config.js                          # loads .skill-lint.yaml, merges defaults
-  spectral/
-    .spectral.yaml                     # custom ruleset with x-skill-lint-level per rule
-    functions/
-      known-tools.js                   # validate tool names against configurable registry
-      tools-in-body.js                 # verify allowed-tools appear in body text
-  schemas/
-    command.schema.json                # JSON Schema: description, argument-hint, model, allowed-tools
-    agent.schema.json                  # JSON Schema: name, description, tools, model + optionals
-  test/
-    fixtures/                          # sample valid/invalid skill files
-      valid-command.md
-      valid-agent.md
-      missing-model.md
-      broken-reference.md
-      legacy-agent.md
-    extract.test.js
-    classify.test.js
-    validate-frontmatter.test.js
-    validate-graph.test.js
-  README.md
-  LICENSE
+Also:
 
-~/Development/claude-skills/           # the consumer (existing repo)
-  package.json                         # devDeps: skill-lint, husky
-  .skill-lint.yaml                     # repo-specific config
-  .husky/pre-commit                    # runs skill-lint on staged files
-  .github/workflows/validate-skills.yml
-```
+- `--portable` must still require `name` and `description`, since the Skills API and claude.ai
+  upload do. Add `portable-missing-field` (warning) for that.
+- `name-dir-mismatch` and `skill-name-*` rules must skip cleanly when `name` is absent.
+- Downgrade `model-enum` to a warning, for the same reason `unknown-tool` is one: the list
+  will go stale again.
 
-## Key Design Decisions
+Acceptance: new eval fixtures for all four cases pass at `--level 1` with zero errors; the
+README "Frontmatter lint: honest assessment" section is updated to match.
 
-### 1. In-memory extraction, no temp files
-`extract.js` reads markdown → gray-matter parses → injects synthetic metadata (`___body_length`, `___file_size`, `___body_text`) → feeds JSON objects to Spectral's programmatic API. Fast.
+### 2. Read marketplace-driven layouts (`skill-suites`)
 
-### 2. File classification is path-based
-`/commands/` → command, `/agents/` → agent, `/context/` → context, `README.md` → readme. Agents without frontmatter (shared legacy format) classified as "legacy-agent" and exempt from frontmatter rules.
+Problem: multi-plugin detection only looks in `plugins/`. `skill-suites` lists plugins in
+`marketplace.json` with `source: ./skills/dr`, so detection falls back to `legacy-commands`,
+and forcing `multi-plugin` checks 0 files and exits 0.
 
-### 3. Spectral rules tagged with `x-skill-lint-level`
-Each rule declares its minimum profile level. The runner filters rules based on each file's `quality_level`. One ruleset, not four configs.
+- `src/detect-format.ts`: `hasMultiPlugin` reads `marketplace.json` and treats the repo as
+  multi-plugin when any relative string `source` (other than `./`) has a
+  `.claude-plugin/plugin.json`. Keep the `plugins/` scan as a fallback for unlisted plugins.
+- Discovery, manifest validation and the unlisted-plugin check
+  (`src/lint.ts`, `src/graph.ts`, `src/validate-manifest.ts`) take plugin roots from those
+  sources (honoring `metadata.pluginRoot`) instead of a hardcoded `plugins/`.
+- Object sources (`github`, `url`, `npm`, and so on) are remote: skip them, no finding.
+- Multi-plugin with zero files found prints a warning naming the plugin roots it looked in.
 
-### 4. Known tool registry is configurable
-Built-in Claude tools hardcoded. MCP tools matched via `mcp__*` glob pattern. Users extend via `.skill-lint.yaml` `tools.custom` array.
+Acceptance: `skill-suites` auto-detects as `multi-plugin` with no config and checks its four
+suites; the existing `plugins/`-layout fixtures are unchanged.
 
-### 5. Anti-regression ratchet
-CI compares `quality_level` in PR branch vs base branch via `git show`. Level can never decrease. New files default to 0.
+### 3. Stop treating bundled resources as colliding skill files
 
-## Progressive Profile Levels
+Problem: in `skill-suites`, `_shared/*.md`, `skills/{name}/assets/*.md` and test fixtures
+classify as `unknown`, which produces 8 `name-collision` errors, 3 `parse-error`s on template
+files with `<<fill: …>>` frontmatter, and 52 `duplicate-content` warnings.
 
-| Level | Rules added |
-|-------|------------|
-| 0 (min) | Valid YAML frontmatter, required fields present, non-empty body |
-| 1 (basic) | + model enum valid, tools recognized, file size limits |
-| 2 (moderate) | + reference integrity, tool-declaration-to-body consistency |
-| 3 (strict) | + no fluff phrases, emphasis limit, output format constraints |
+- `src/classify.ts`: generalize the `reference` type from `skills/{name}/references/` to any
+  subdirectory of a skill (`assets/`, `scripts/`, `examples/`, and so on). Identity stays
+  `skills/{skill}/{subdir}/{path}`, so same-named files in two skills cannot collide.
+- Plugin-level shared directories (`{plugin}/_shared/`, `{plugin}/docs/`): scope identity to
+  the owning plugin root, so `dr/_shared/DERIVATION.md` and `ev/_shared/DERIVATION.md` are
+  distinct.
+- `unknown` files never take part in `name-collision`. A file the linter cannot classify
+  cannot be installed over another.
+- Frontmatter parse failures in `reference` and `unknown` files are not reported. Only
+  commands, agents and skills have frontmatter the runtime reads.
+- `duplicate-content` is skipped between files owned by different plugins (vendored copies
+  are the point of a self-contained plugin) and kept within one plugin.
+- Runtime paths: add dot-directory paths relative to the working directory (`./.dr/index.md`)
+  to the existing runtime-output guard in `src/validate-graph.ts`.
 
-## CLI Interface
+Acceptance: `skill-suites` gives zero errors on `lint` and `graph`. Every remaining warning is
+reviewed by hand and is either a real finding or gets its own fix. `claude-skills` and the
+anthropics/skills baseline show no new findings (cross-boundary eval).
 
-```
-skill-lint lint [paths...]       # default: lint skill files
-skill-lint graph [paths...]      # cross-file graph validation
-skill-lint promote [--dry-run]   # find/apply quality level promotions
-skill-lint init                  # create .skill-lint.yaml
+### 4. Refresh stale lists and add the cheap current-spec checks
 
-Options:
-  --level <n>        Override quality level (0-3)
-  --changed-only     Only lint files changed vs base branch
-  --base <ref>       Base ref for ratchet (default: origin/main)
-  --format <fmt>     terminal | json | github
-  --strict           Treat warnings as errors
-  --ratchet          Fail if quality_level decreased
-```
+- `BUILTIN_TOOLS`: add `Workflow`, `SendToProject`, `ListAgents`, `SavePlugin`,
+  `EndConversation`, `McpTaskCheck`. Verify the `Task{Create,Get,List,Update}` family against
+  the current tools reference before deciding; `dr-lean` and `orch-run` declare them.
+- `compatibility` over 500 characters: warning (`compatibility-length`), level 1.
+- `paths` in a command file: warning (`paths-in-command`), since the docs disallow it there.
+- Agent name: warning for a `:` or a leading `-`, or over 256 characters. Claude Code skips
+  such agents silently.
+- Re-verify the 64-character skill name limit against agentskills.io. If it still holds, cite
+  the source in the rule message; if not, move the rule under `--portable`.
+- Close the research gap from the audit: read the October and November 2026 changelog entries
+  and add anything they surface to this item.
 
-Exit codes: 0 = pass, 1 = errors, 2 = config error.
+### 5. `--run-plugin-validate` bridge
 
-## Graph Validator Checks
+- Pass through `--strict` when the linter itself runs with `--strict`.
+- Surface the validator's `advice` entries as warnings; ignore `notes`.
+- Add an opt-in `--plugin-validate-profile directory` that forwards `--profile directory`.
+- Keep the tolerant parser: unknown top-level keys are ignored, and a test pins the 2.1.358
+  output shape captured during the audit.
 
-1. **Broken references** — context/agent paths that don't resolve to existing files
-2. **Orphaned files** — context/agent files referenced by zero commands
-3. **Duplicate content** — SHA-256 hash comparison for byte-identical files
-4. **Cycle detection** — DFS on adjacency list
-5. **Fanout report** — context file × referencing skill count × size (informational)
-6. **Prefix consistency** — commands use their suite's registered prefix from PREFIXES.md
+### 6. Dependencies and runtime
 
-Reference extraction normalizes both `~/.claude/commands/` (installed path) and repo-relative paths to canonical form.
+- `npm update` for in-range bumps (Spectral 1.24, yaml, ajv, tsx, minimatch, glob).
+- Re-run `npm audit --omit=dev`. For what remains under Spectral, add `overrides` for
+  `minimatch`, `lodash`, `js-yaml`, `fast-uri` and `brace-expansion` if tests stay green.
+  Anything left is documented in the release notes, not forced.
+- Node: `engines` to `>=22`, CI matrix to 22 and 24, publish on 22. This is the reason the
+  release is a minor bump with a "Changed" note rather than a patch.
+- No major bumps of yargs, chalk, glob or TypeScript in this release.
 
-## Configuration File (`.skill-lint.yaml`)
+### 7. Docs and housekeeping
 
-```yaml
-# Where skill files live (relative to this file)
-skills_root: .
+- README: docs link to `code.claude.com`, `node-version` in the CI sample, format table (the
+  orphaned `suite-monorepo` row), the model list, and a short "how this relates to
+  `claude plugin validate`" section: the official tool owns schema and now reads component
+  frontmatter; this tool owns the reference graph, symlinked skills, and migration layouts.
+- Delete `HANDOFF.md` and `SKILLS-ARCHITECTURE-UPDATE.md` (stale, in git history). Update
+  `CLAUDE.md` to drop the line about them and commit it.
+- Add a `--config <path>` flag. Small, and it would have made this audit's probes possible
+  without copying a repo.
 
-# Default quality level for files without frontmatter declaration
-default_level: 0
+### 8. Release
 
-# Directory-level overrides
-levels:
-  cpo-skills/commands: 1
-  delivery-team/commands: 1
+1. Run the full suite, `node evals/run.mjs`, and the three real repos (`claude-skills`,
+   `skill-suites`, anthropics/skills) and record the finding counts in the release notes.
+2. Move `[Unreleased]` to `## [0.8.0] - <date>` in `CHANGELOG.md`, with the INV-1 fixes first
+   and the Node floor under "Changed".
+3. Bump `package.json`, merge, push tag `v0.8.0`. CI publishes and cuts the GitHub Release.
+4. Add `.skill-lint.yaml` plus a CI step to `skill-suites` once the release is on npm.
 
-# Known tool registry
-tools:
-  mcp_pattern: "mcp__*"
-  custom: []                 # additional tool names
+## Decisions (2027-01-01)
 
-# Model enum
-models: [opus, sonnet, haiku]
+1. `model-enum` is a warning, not an error.
+2. Node floor is `>=22` in 0.8.0.
+3. `missing-description` is a warning at level 0.
 
-# File size limits (bytes)
-limits:
-  max_file_size: 15360
+## Risks
 
-# Prefix registry (path to PREFIXES.md or inline map)
-prefixes: PREFIXES.md
-
-# Files to skip
-ignore:
-  - "**/README.md"
-  - "shared/automation/**"
-
-# Graph settings
-graph:
-  warn_orphans: true
-  warn_fanout_above: 50000
-  detect_cycles: true
-  detect_duplicates: true
-```
-
-## GitHub Actions Workflow (in claude-skills)
-
-```yaml
-name: Validate Skills
-on:
-  pull_request:
-    paths: ['**/*.md', '.skill-lint.yaml']
-jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - run: npm ci
-      - name: Lint changed skills
-        run: npx skill-lint lint --changed-only --base origin/${{ github.base_ref }} --format github --strict
-      - name: Graph validation
-        run: npx skill-lint graph --format github
-      - name: Ratchet check
-        run: npx skill-lint lint --ratchet --base origin/${{ github.base_ref }} --format github
-```
-
-## Pre-commit Hook (in claude-skills)
-
-```bash
-# .husky/pre-commit
-STAGED=$(git diff --cached --name-only --diff-filter=ACM -- '*.md' | grep -E '(commands|agents|context)/')
-if [ -n "$STAGED" ]; then
-  npx skill-lint lint --level 1 $STAGED
-fi
-```
-
-## Implementation Phases
-
-### Phase 1: Foundation (1 session)
-Working in `~/Development/skill-lint/`:
-1. `package.json` with bin entry, deps: gray-matter, @stoplight/spectral-core, yargs, glob, chalk
-2. `bin/cli.js` — yargs scaffold (lint, graph, promote, init)
-3. `src/classify.js` — path-based file type detection
-4. `src/extract.js` — gray-matter extraction with synthetic metadata
-5. `schemas/command.schema.json` + `schemas/agent.schema.json`
-6. `spectral/.spectral.yaml` — Level 0 rules only
-7. `src/validate-frontmatter.js` — Spectral programmatic API wrapper
-8. `src/reporter.js` — terminal format
-9. `src/config.js` — load .skill-lint.yaml with defaults
-10. Test by running against `~/Development/claude-skills/`
-
-### Phase 2: Graph + CI (1 session)
-1. `src/validate-graph.js` — reference extraction, broken links, orphans, duplicates, cycles
-2. Level 1 Spectral rules (model enum, known tools, file size)
-3. `spectral/functions/known-tools.js` + `tools-in-body.js`
-4. In claude-skills: `.github/workflows/validate-skills.yml`
-5. In claude-skills: `package.json` (devDep: skill-lint from local path initially)
-6. In claude-skills: Husky pre-commit hook + `.skill-lint.yaml`
-
-### Phase 3: Profiles + Polish (1 session)
-1. `src/profiles.js` — quality_level enforcement + ratchet comparison
-2. Level 2-3 Spectral rules
-3. `--format github` output mode
-4. `promote` subcommand with `--dry-run` and `--apply`
-5. Unit tests with fixtures (node:test runner)
-6. README with usage docs
-
-### Phase 4: Publish
-1. Publish to npm
-2. Update claude-skills to use npm version instead of local path
-3. `npx skill-lint init` onboarding flow
-
-## Verification
-
-```bash
-# Phase 1: lint all files at level 0
-cd ~/Development/skill-lint
-node bin/cli.js lint --level 0 ~/Development/claude-skills
-
-# Phase 2: graph + CI
-node bin/cli.js graph ~/Development/claude-skills
-node bin/cli.js lint --changed-only --base main ~/Development/claude-skills
-
-# Phase 3: promotions
-node bin/cli.js promote --dry-run ~/Development/claude-skills
-node bin/cli.js lint --level 3 ~/Development/claude-skills/cpo-skills/commands/cpo-lno.md
-
-# Unit tests
-node --test
-```
-
-## Dependencies
-
-```json
-{
-  "gray-matter": "^4.0.3",
-  "@stoplight/spectral-core": "^1.18.0",
-  "@stoplight/spectral-parsers": "^1.0.0",
-  "glob": "^10.0.0",
-  "yaml": "^2.3.0",
-  "chalk": "^5.3.0",
-  "yargs": "^17.7.0"
-}
-```
-
-Verify Spectral programmatic API against current npm before implementing.
-
-## Edge Cases
-
-- **Legacy agents** (shared/web-researcher.md etc.) — no frontmatter. Classified as "legacy-agent", exempt from frontmatter rules, only body-level checks.
-- **Context files** — no frontmatter by design. Only graph-level checks (orphan detection, reference targets).
-- **MCP tool names** — matched via `mcp__*` glob. Typos won't be caught. Strict known-MCP-tools mode is a future enhancement.
-- **Reference path normalization** — skills use `~/.claude/commands/` paths (installed); graph validator normalizes to repo-relative paths.
-- **PREFIXES.md parsing** — regex extraction of the registry table. If format changes, parser needs updating.
-
-## Research Foundation
-
-Full research at: `~/Documents/knowledge-vault/Notes/Reference/Deep-Research/2026-03-21-skill-ci-testing/research-output.md`
-Spectral reference: `~/Documents/knowledge-vault/Notes/Reference/Deep-Research/2026-03-21-spectral-custom-rulesets.md`
-Dependency graph analysis: `~/Documents/knowledge-vault/Notes/Reference/Deep-Research/2026-03-21-skill-dependency-graph/research-output.md`
+- Item 3 changes file identities in the graph. Orphan detection could go quiet for files that
+  were previously reported. The cross-boundary eval baselines are the guard; any drop in
+  finding counts on `claude-skills` needs an explanation before merge.
+- Item 2 changes auto-detection. A repo with a marketplace that points at non-`plugins/`
+  sources and previously linted as `plugin` will now lint as `multi-plugin`. Call this out in
+  the changelog.
