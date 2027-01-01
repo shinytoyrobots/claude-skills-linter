@@ -41,6 +41,8 @@ done
 
 ## What It Actually Found
 
+Results from runs with earlier releases; current counts will differ.
+
 ### Against a 139-file shared skill suite
 
 ```
@@ -49,15 +51,6 @@ $ claude-skill-lint graph .
 ```
 
 The headline: `inv-output-conventions.md` was renamed to `inv-output-patterns.md` at some point. Nine invention skills still referenced the old name. They silently got no output formatting guidance. A rename bug, invisible at authoring time, caught in seconds.
-
-### Against Anthropic's official skills repo (plugin format)
-
-```
-$ claude-skill-lint graph ~/Development/anthropic-skills/
-✖ 14 errors and 24 warnings in 37 files (72 files checked)
-```
-
-Name collisions in the `claude-api` skill — five language-specific `claude-api.md` files (PHP, Java, Ruby, Go, C#) all resolve to the same canonical name, plus Python/TypeScript duplicates for `tool-use.md`, `streaming.md`, `files-api.md`, and `batches.md`. One genuinely broken `./README.md` reference. Orphaned theme files in `theme-factory` (loaded dynamically, not via static references) and shared context files referenced only from other context files. All legitimate structural findings.
 
 ### Against a multi-plugin production repo
 
@@ -403,10 +396,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: npm install -g claude-skill-lint
