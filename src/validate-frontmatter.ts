@@ -34,8 +34,10 @@ const skillSchema = loadSchema('skill.schema.json');
  *
  * The roster moves faster than this package's release cadence, so `unknown-tool`
  * stays a warning (never an error) — a stale allow-list must not false-positive a
- * skill that declares a newer built-in. Refreshed 2026-08 to the current roster;
- * the retired Task{Create,Get,List,Update} family is intentionally dropped.
+ * skill that declares a newer built-in. Refreshed 2027-01 against
+ * code.claude.com/docs/en/tools-reference. Task{Create,Get,List,Update} are current but only
+ * on some models and session types. SendToProject, SavePlugin and McpTaskCheck aren't listed
+ * there, but sessions do offer them.
  */
 const BUILTIN_TOOLS: ReadonlySet<string> = new Set([
   'Read', 'Write', 'Edit', 'Bash', 'Glob', 'Grep', 'Agent',
@@ -46,6 +48,8 @@ const BUILTIN_TOOLS: ReadonlySet<string> = new Set([
   'BashOutput', 'KillShell', 'Artifact', 'ReportFindings',
   'CronCreate', 'CronDelete', 'CronList', 'RemoteTrigger', 'PushNotification',
   'ReadMcpResourceTool', 'ListMcpResourcesTool', 'ReadMcpResourceDirTool',
+  'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate',
+  'Workflow', 'ListAgents', 'SendToProject', 'SavePlugin', 'EndConversation', 'McpTaskCheck',
 ]);
 
 /**
@@ -154,6 +158,28 @@ export function checkNameDirMismatch(
   };
 }
 
+/** Angle brackets, controls, and invisible, direction-changing or non-plain blank characters. */
+const UNLOADABLE_CHARS = /[<>\p{Cc}\p{Cf}\p{Co}\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/u;
+
+/**
+ * Claude Code doesn't offer a skill or command whose folder or file name has these
+ * characters, and ignores such a frontmatter `name`. Nothing says so at runtime.
+ */
+function checkLoadableName(result: ExtractResult): ValidationResult[] {
+  if (result.fileType !== 'skill' && result.fileType !== 'command') return [];
+  const onDisk = result.fileType === 'skill' ? basename(dirname(result.filePath)) : basename(result.filePath);
+  const out: ValidationResult[] = [];
+  const add = (message: string) => out.push({ filePath: result.filePath, rule: 'unloadable-name', severity: 'warning', message });
+  if (UNLOADABLE_CHARS.test(onDisk)) {
+    add(`${result.fileType === 'skill' ? 'directory' : 'file'} name has angle brackets or invisible characters, so Claude Code will not offer this ${result.fileType}`);
+  }
+  const name = result.data['name'];
+  if (typeof name === 'string' && UNLOADABLE_CHARS.test(name)) {
+    add('frontmatter name has angle brackets or invisible characters, so Claude Code ignores it');
+  }
+  return out;
+}
+
 /**
  * SR-012: in portable mode, flag every frontmatter field outside the portable set
  * as non-portable to the Agent Skills spec (claude.ai upload / Skills API). Warning
@@ -238,6 +264,7 @@ const DEFAULT_CONFIG: Pick<Config, 'models' | 'tools' | 'limits'> = {
  * - required-fields-skill: JSON Schema validation for skill (SKILL.md) frontmatter
  * - non-empty-body: Checks ___body_length > 0
  * - missing-description: Warns when a skill has no description
+ * - agent-name: Warns about names that stop an agent from loading
  *
  * Level 1 rules:
  * - model-enum: Checks model value is in config.models list
@@ -247,6 +274,8 @@ const DEFAULT_CONFIG: Pick<Config, 'models' | 'tools' | 'limits'> = {
  * - skill-name-format: Checks skill name matches kebab-case pattern
  * - effort-invalid: Checks effort value is one of [low, medium, high, xhigh, max]
  * - skill-name-length: Warns when a skill name exceeds the 64-character Agent Skills limit
+ * - compatibility-length: Warns when `compatibility` exceeds 500 characters
+ * - paths-in-command: Warns when a command declares `paths`
  */
 function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Record<string, LevelRule> {
   const cfg = config ?? DEFAULT_CONFIG;
@@ -270,6 +299,31 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
       return [{ message: 'no description; Claude falls back to the first line of the body when deciding whether to use the skill' }];
     }
     return [];
+  };
+
+  /** Custom inline function: the Agent Skills spec caps `compatibility` at 500 characters. */
+  const compatibilityLengthFn = (targetVal: unknown): Array<{ message: string }> => {
+    const LIMIT = 500;
+    if (typeof targetVal === 'string' && targetVal.length > LIMIT) {
+      return [{ message: `compatibility is ${targetVal.length} characters, exceeding the ${LIMIT}-character Agent Skills limit` }];
+    }
+    return [];
+  };
+
+  /** Custom inline function: `paths` scopes a skill's auto-loading; command files don't take it. */
+  const pathsInCommandFn = (targetVal: unknown): Array<{ message: string }> =>
+    (targetVal as Record<string, unknown>)['paths'] === undefined
+      ? []
+      : [{ message: '"paths" has no effect in a command file; move the command to skills/{name}/SKILL.md to use it' }];
+
+  /** Custom inline function: Claude Code silently skips an agent whose name breaks these rules. */
+  const agentNameFn = (targetVal: unknown): Array<{ message: string }> => {
+    if (typeof targetVal !== 'string') return [];
+    const problem = targetVal.includes(':') ? 'contains ":"'
+      : targetVal.startsWith('-') ? 'starts with "-"'
+      : targetVal.length > 256 ? 'is longer than 256 characters'
+      : undefined;
+    return problem ? [{ message: `agent name ${problem}, so Claude Code will not load this agent` }] : [];
   };
 
   /** Custom inline function: checks model is in the allowed models list. */
@@ -381,7 +435,7 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
   const skillNameLengthFn = (targetVal: unknown): Array<{ message: string }> => {
     const LIMIT = 64;
     if (typeof targetVal === 'string' && targetVal.length > LIMIT) {
-      return [{ message: `skill name is ${targetVal.length} characters, exceeding the ${LIMIT}-character limit` }];
+      return [{ message: `skill name is ${targetVal.length} characters, exceeding the ${LIMIT}-character limit (agentskills.io/specification)` }];
     }
     return [];
   };
@@ -450,7 +504,37 @@ function buildRules(config?: Pick<Config, 'models' | 'tools' | 'limits'>): Recor
       extensions: level0Extensions,
     },
 
+    'agent-name': {
+      given: '$.name',
+      severity: 1,
+      message: '{{error}}',
+      then: {
+        function: agentNameFn,
+      },
+      extensions: level0Extensions,
+    },
+
     // Level 1 rules
+    'compatibility-length': {
+      given: '$.compatibility',
+      severity: 1,
+      message: '{{error}}',
+      then: {
+        function: compatibilityLengthFn,
+      },
+      extensions: level1Extensions,
+    },
+
+    'paths-in-command': {
+      given: '$',
+      severity: 1,
+      message: '{{error}}',
+      then: {
+        function: pathsInCommandFn,
+      },
+      extensions: level1Extensions,
+    },
+
     'skill-name-format': {
       given: '$.name',
       severity: 1,
@@ -544,19 +628,19 @@ function getRulesForFileType(fileType: string): Set<string> {
   switch (fileType) {
     case 'command':
       return new Set([
-        'required-fields-command', 'non-empty-body',
+        'required-fields-command', 'non-empty-body', 'paths-in-command', 'compatibility-length',
         'model-enum', 'unknown-tool', 'tools-not-in-body', 'file-size-limit', 'effort-invalid',
       ]);
     case 'agent':
       return new Set([
-        'required-fields-agent', 'non-empty-body',
+        'required-fields-agent', 'non-empty-body', 'agent-name', 'compatibility-length',
         'model-enum', 'file-size-limit', 'effort-invalid',
       ]);
     case 'skill':
       return new Set([
         'required-fields-skill', 'non-empty-body', 'missing-description',
         'skill-name-format', 'skill-name-length', 'model-enum', 'unknown-tool', 'tools-not-in-body', 'file-size-limit', 'effort-invalid',
-        'description-budget',
+        'description-budget', 'compatibility-length',
       ]);
     default:
       return new Set(['non-empty-body']);
@@ -672,6 +756,8 @@ export async function validateFrontmatter(
       const mismatch = checkNameDirMismatch(result, opts?.format);
       if (mismatch) validationResults.push({ ...mismatch, effectiveLevel });
     }
+
+    validationResults.push(...checkLoadableName(result).map((r) => ({ ...r, effectiveLevel })));
 
     // SR-012: portable-mode findings run regardless of --level, only when enabled.
     if (opts?.portable) {
