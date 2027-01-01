@@ -71,16 +71,17 @@ function deepMerge(target: Record<string, unknown>, source: Record<string, unkno
 }
 
 /**
- * Load configuration from .skill-lint.yaml in the given root directory.
- * Returns defaults if the file is missing or empty.
+ * Load configuration from .skill-lint.yaml in the given root directory, or from `explicitPath`.
+ * Returns defaults if the root file is missing or empty; a missing explicit file is an error.
  * Throws ConfigError if the file contains invalid YAML.
  * Unknown keys are silently ignored.
  */
-export function loadConfig(rootDir: string): Config {
+export function loadConfig(rootDir: string, explicitPath?: string): Config {
   const defaults = getDefaults();
-  const configPath = join(rootDir, CONFIG_FILENAME);
+  const configPath = explicitPath ?? join(rootDir, CONFIG_FILENAME);
 
   if (!existsSync(configPath)) {
+    if (explicitPath) throw new ConfigError(`Config file not found: ${explicitPath}`);
     return defaults;
   }
 
@@ -96,7 +97,7 @@ export function loadConfig(rootDir: string): Config {
     parsed = parse(raw);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new ConfigError(`Invalid YAML in ${CONFIG_FILENAME}: ${msg}`);
+    throw new ConfigError(`Invalid YAML in ${explicitPath ?? CONFIG_FILENAME}: ${msg}`);
   }
 
   // parse() returns null for empty documents (e.g., only comments)

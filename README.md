@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](package.json)
 
-Structural validation and token-efficiency tooling for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) skills. Catches the bugs that Claude tolerates but your users pay for.
+Structural validation and token-efficiency tooling for [Claude Code](https://code.claude.com/docs) skills. Catches the bugs that Claude tolerates but your users pay for.
 
 **Jump to:** [Installation](#installation) · [Quick Start](#quick-start) · [What It Checks](#what-it-checks) · [Repository Formats](#repository-formats) · [Configuration](#configuration) · [CI Integration](#ci-integration) · [Changelog](#changelog)
 
@@ -173,6 +173,16 @@ claude-skill-lint lint . --plugin-validate-profile directory   # also the plugin
 
 If the CLI is missing or returns something unparseable, the run fails with a `claude-plugin-validate-unavailable` error rather than silently skipping the check.
 
+## How this relates to `claude plugin validate`
+
+Anthropic's validator owns the plugin and marketplace schema, and reads the frontmatter of the skills, agents and commands it finds. Use it for those. This linter covers what it doesn't:
+
+- the cross-file reference graph: broken references, orphans, cycles, name collisions and duplicated content
+- skills reached through symlinks, which the validator skips
+- repos part-way between `commands/` and `skills/`, and quality levels that can only ratchet upward
+
+`--run-plugin-validate` runs both and merges the report.
+
 ## Progressive Quality Levels
 
 Skills mature. The quality bar should mature with them.
@@ -221,7 +231,6 @@ claude-skill-lint auto-detects your repository structure. Five formats are suppo
 | **project-skills** | `.claude/skills/{name}/SKILL.md` | `.claude/skills/` with `SKILL.md` files |
 | **plugin** | `skills/{name}/SKILL.md` with marketplace manifest, or a single plugin with a root `SKILL.md` | `.claude-plugin/marketplace.json` at root, or `.claude-plugin/plugin.json` plus a root `SKILL.md` / `skills/` |
 | **multi-plugin** | `{plugin}/skills/{skill}/SKILL.md`, with `{plugin}` wherever `marketplace.json` sources point (`plugins/{name}` or elsewhere) | `marketplace.json` plus plugin subdirectories with `.claude-plugin/plugin.json` |
-
 | **suite-monorepo** | `{suite}/commands/*.md` and `{suite}/skills/{name}/SKILL.md`, side by side | Never detected; set `format: suite-monorepo` |
 
 Detection priority: config override > multi-plugin > plugin > project-skills > legacy-commands. The first match wins.
@@ -329,6 +338,7 @@ Exit codes: `0` clean, `1` errors found, `2` config error.
 | `--base` | `origin/main` | Git ref for `--changed-only` and `--ratchet` |
 | `--format` / `-f` | `terminal` | Output: `terminal`, `json`, `github` |
 | `--strict` | `false` | Treat warnings as errors |
+| `--config` | `.skill-lint.yaml` | Config file to use instead of the one in the root |
 | `--ratchet` | `false` | Fail if any quality_level decreased vs base |
 | `--portable` | `false` | Flag Claude-Code-only frontmatter fields and reserved-word skill names (`anthropic`, `claude`) that the Skills API / claude.ai reject |
 | `--run-plugin-validate` | `false` | Also run `claude plugin validate` and merge its findings (plugin repos; needs the Claude Code CLI) |

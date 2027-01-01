@@ -297,4 +297,4 @@ orphans, collisions, cycles) and `lint` (Spectral-based frontmatter rules agains
 `src/validate-graph.ts` (`REF_PATTERN`, `RELATIVE_REF_PATTERN`, `BARE_REF_PATTERN`) and file
 discovery in `src/extract.ts` (currently `*.md`-only globs). Classification in
 `src/classify.ts`. The full audit and file-level change map is in
-`SKILLS-ARCHITECTURE-UPDATE.md` at repo root.
+`SKILLS-ARCHITECTURE-UPDATE.md` (removed in 0.8.0; in git history).

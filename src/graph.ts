@@ -19,6 +19,8 @@ export interface GraphOptions {
   strict: boolean;
   /** Exit 1 instead of 0 when no files were checked. */
   failOnEmpty?: boolean;
+  /** Config file to use instead of `.skill-lint.yaml` in the root. */
+  config?: string;
 }
 
 /**
@@ -37,7 +39,7 @@ export async function runGraph(options: GraphOptions): Promise<number> {
     : process.cwd();
 
   // (a) Load config — may throw ConfigError, handled by caller.
-  const config = loadConfig(rootDir);
+  const config = loadConfig(rootDir, options.config);
 
   // (a2) Auto-detect repository format and store in config for graph validation.
   const format = detectFormat(rootDir, config);
