@@ -48,6 +48,7 @@ Finding counts on three real repos (`lint`, `lint --level 1`, `graph`): a suite 
 
 ### Changed
 
+- Releases use npm trusted publishing with provenance, staged from CI and approved by the maintainer. No npm token is involved.
 - **Node.js 22 or later is required.** Node 20 is end-of-life.
 - Dependencies updated within their major versions, clearing the high-severity advisories. Two moderate ones remain in `glob` and `minimatch`, fixed only in new major versions; both concern crafted glob patterns, which here come from your own config.
 - Files in `skills/{name}/references/` are no longer classified `unknown` in any format, so same-named files in two skills stop failing `graph` with `name-collision`. Plugin and project-skills repos get this fix too.

@@ -1,0 +1,89 @@
+# Stages claude-skill-lint on npm when a v* tag is pushed. Releases go through here, never
+# from a laptop. The same setup as shinytoyrobots/rutter.
+#
+# Authentication: npm trusted publishing (GitHub OIDC). There is no token: npm accepts
+# this one workflow in this one repository, and nothing else.
+#
+# Approval: the workflow STAGES the release rather than publishing it. The version waits
+# on npmjs.com, invisible to installs, until the maintainer approves it there with 2FA.
+# The trusted publisher on npm should allow staging only.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      # Node 22 ships npm 10, which has neither trusted publishing nor `npm stage`.
+      - name: Upgrade npm for trusted publishing and staging
+        run: npm install -g npm@^11.19.0
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+      - name: Check the tag matches the package version
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+            const lock = read("package-lock.json");
+            const found = {
+              "package.json": read("package.json").version,
+              "package-lock.json": lock.version,
+              "package-lock.json packages[\"\"]": lock.packages?.[""]?.version,
+            };
+            const wrong = Object.entries(found).filter(([, v]) => v !== tag);
+            if (wrong.length) {
+              for (const [file, v] of wrong) console.error(`${file} has ${v}, but the tag is v${tag}`);
+              process.exit(1);
+            }
+          '
+
+      # Fail now, before anything is staged, if the CHANGELOG entry is missing.
+      - name: Extract the CHANGELOG entry
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v head="## [${VERSION}]" 'index($0, head) == 1 {found=1; next} /^## \[/ {if (found) exit} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no entry for ${VERSION}"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes.md
+
+      # Staged, not published: approve it on npmjs.com (or `npm stage approve <id>`) to release.
+      - name: Stage for approval
+        run: npm stage publish --provenance --access public
+
+  # A DRAFT, so nothing points at a version that isn't installable yet: publish it once the
+  # npm release is approved. Its own job keeps `contents: write` away from the job above.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - name: Draft the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag --draft
