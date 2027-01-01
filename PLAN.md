@@ -1,7 +1,8 @@
 # Plan: claude-skill-lint 0.8.0
 
 Written 2027-01-01 from the audit of 0.7.1 + `[Unreleased]` against Claude Code 2.1.358 and the
-current docs (code.claude.com). Not started. Replaces the original March 2026 plan, which is in
+current docs (code.claude.com). Shipped as 0.8.0 on 2027-01-01; releases now use npm trusted publishing rather than the token
+step described below. Replaces the original March 2026 plan, which is in
 git history.
 
 ## Goal
