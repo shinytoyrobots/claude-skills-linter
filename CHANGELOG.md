@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+The linter no longer errors on files Claude Code accepts without a name, description or frontmatter, and it reads marketplaces whose plugins live outside `plugins/`. Node 22 or later is now required.
+
+Finding counts on three real repos (`lint`, `lint --level 1`, `graph`): a suite repo of 280 files gives 0, 12 warnings, 2 warnings; a four-plugin marketplace of 72 files gives 0, 0, 0; anthropics/skills (719bc4d) gives 1 error, 1 error and 5 warnings, and 171 errors and 32 warnings. The last set is mostly reference cycles among the `claude-api` skill's own documents, which 0.7.1 also reported.
+
 ### Fixed
 
 - A `SKILL.md` without `name` is no longer an error; Claude Code uses the directory name.
@@ -21,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `duplicate-content` no longer flags copies held by different plugins or bundled by different skills.
 - Paths into a working-directory dot folder (`./.dr/index.md`) are runtime state, not broken references.
 - `fable` is an accepted model, and `model-enum` is now a warning.
+- Piped `--format json` output is no longer cut off at 64 KB on large repos.
+- The same skill, command or agent name in two different plugins is no longer a `name-collision`; Claude Code namespaces them.
+- A marketplace entry with `strict: false` needs no `plugin.json`.
+- A frontmatter key with no value (`description:`) is treated as absent, not as a type error.
+- Manifest errors are reported even when there are no files to check.
+- `--changed-only` now includes renamed files (`--diff-filter=ACMR`). A moved file with a small edit was skipped, so a rename-only change linted nothing.
+- `npm install` from a git ref now builds `dist/` through a `prepare` script. `dist/` stopped being committed after 0.3.0, which left git-pinned installs without a working binary.
 
 ### Added
 
@@ -38,16 +51,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Node.js 22 or later is required.** Node 20 is end-of-life.
 - Dependencies updated within their major versions, clearing the high-severity advisories. Two moderate ones remain in `glob` and `minimatch`, fixed only in new major versions; both concern crafted glob patterns, which here come from your own config.
 - Files in `skills/{name}/references/` are no longer classified `unknown` in any format, so same-named files in two skills stop failing `graph` with `name-collision`. Plugin and project-skills repos get this fix too.
-
-### Fixed
-
-- Piped `--format json` output is no longer cut off at 64 KB on large repos.
-- The same skill, command or agent name in two different plugins is no longer a `name-collision`; Claude Code namespaces them.
-- A marketplace entry with `strict: false` needs no `plugin.json`.
-- A frontmatter key with no value (`description:`) is treated as absent, not as a type error.
-- Manifest errors are reported even when there are no files to check.
-- `--changed-only` now includes renamed files (`--diff-filter=ACMR`). A moved file with a small edit was skipped, so a rename-only change linted nothing.
-- `npm install` from a git ref now builds `dist/` through a `prepare` script. `dist/` stopped being committed after 0.3.0, which left git-pinned installs without a working binary.
 
 ## [0.7.1] - 2026-10-07
 
