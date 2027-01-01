@@ -46,6 +46,54 @@ describe('runPluginValidate', () => {
     assert.deepEqual(runPluginValidate('/p', cli), []);
   });
 
+  // The 2.1.358 shape for `--profile directory`, trimmed to one of each kind of entry.
+  it('maps directory findings and advice, ignoring keys it does not know', () => {
+    const cli = fakeCli('profile', JSON.stringify({
+      success: false,
+      strict: false,
+      target: '/p/.claude-plugin/plugin.json',
+      manifest: { file: '/p/.claude-plugin/plugin.json', type: 'plugin', errors: [], warnings: [], notes: [], gatingHooks: [], wasm: [], modules: [] },
+      contents: [],
+      provides: { skills: ['pv:a'] },
+      hosts: { named: [] },
+      runs: { inlineShell: [] },
+      advice: ['consider a README'],
+      directory: {
+        profile: 'directory',
+        findings: [
+          { code: 'README_MISSING', severity: 'error', file: 'README.md', message: 'no README' },
+          { code: 'ICON_MISSING', severity: 'warning', file: '.claude-plugin/plugin.json', message: 'no icon' },
+        ],
+        failure: '--profile directory: refused',
+        notes: [],
+      },
+    }), 1);
+    assert.deepEqual(
+      runPluginValidate('/p', cli).map((r) => [r.filePath, r.severity, r.message]),
+      [
+        ['/p', 'warning', 'consider a README'],
+        ['/p/README.md', 'error', 'no README'],
+        ['/p/.claude-plugin/plugin.json', 'warning', 'no icon'],
+      ],
+    );
+  });
+
+  it('reports a profile that could not run', () => {
+    const cli = fakeCli('refused', JSON.stringify({
+      directory: { findings: [], failure: 'needs a plugin folder', notes: ['None of the rules were checked.'] },
+    }), 1);
+    const results = runPluginValidate('/p', cli);
+    assert.deepEqual(results.map((r) => [r.severity, r.message]), [['error', 'needs a plugin folder None of the rules were checked.']]);
+  });
+
+  it('forwards --strict and --profile', () => {
+    const cli = join(dir, 'echo-args');
+    writeFileSync(cli, '#!/bin/sh\necho "$*" >&2\n');
+    chmodSync(cli, 0o755);
+    const [result] = runPluginValidate('/p', cli, { strict: true, profile: 'directory' });
+    assert.match(result.message, /plugin validate \/p --json --strict --profile directory/);
+  });
+
   it('errors when the CLI is missing', () => {
     const results = runPluginValidate('/p', join(dir, 'does-not-exist'));
     assert.equal(results.length, 1);
