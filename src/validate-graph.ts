@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve, relative, isAbsolute } from 'node:path';
 import type { ExtractResult, Config, RepoFormat, ValidationResult } from './types.js';
 import { skillSubdirIndex } from './classify.js';
+import { pluginRoots } from './plugin-roots.js';
 import { tokenizeAllowedTools, checkNameDirMismatch } from './validate-frontmatter.js';
 
 /**
@@ -158,6 +159,39 @@ function canonicalName(filePath: string, fileType: string): string {
 }
 
 /**
+ * The plugin directory a file belongs to: the deepest listed plugin or `plugin.json` holder
+ * at or below `rootDir`, else `rootDir`.
+ */
+function owningPlugin(filePath: string, rootDir: string | undefined, listed: string[]): string {
+  if (!rootDir) return '';
+  const root = resolve(rootDir);
+  const known = new Set(listed.map((p) => resolve(root, p)));
+  let dir = dirname(resolve(filePath));
+  while (dir.startsWith(root) && dir !== root) {
+    if (known.has(dir) || existsSync(resolve(dir, '.claude-plugin', 'plugin.json'))) return dir;
+    dir = dirname(dir);
+  }
+  return root;
+}
+
+/** The skill directory a file is bundled in, judged from inside the repo, not the checkout path. */
+function bundlingSkill(filePath: string, rootDir: string | undefined): string | undefined {
+  const segments = (rootDir ? relative(rootDir, filePath) : filePath).split('/');
+  const idx = skillSubdirIndex(segments);
+  return idx === -1 ? undefined : segments.slice(0, idx).join('/');
+}
+
+/**
+ * Whether Claude Code installs a file by name. Skills, commands and agents always do;
+ * unclassified files and a skill's bundled resources never overwrite one another.
+ */
+function isInstallable(file: ExtractResult, rootDir: string | undefined): boolean {
+  if (file.fileType === 'unknown') return false;
+  if (file.fileType !== 'reference' && file.fileType !== 'context') return true;
+  return bundlingSkill(file.filePath, rootDir) === undefined;
+}
+
+/**
  * Canonical name index: maps canonical names to actual file paths.
  * Detects name collisions (multiple files with the same canonical name).
  */
@@ -168,23 +202,33 @@ interface CanonicalIndex {
   collisions: Map<string, string[]>;
 }
 
-function buildCanonicalIndex(files: ExtractResult[]): CanonicalIndex {
+function buildCanonicalIndex(
+  files: ExtractResult[],
+  format: RepoFormat | undefined,
+  rootDir: string | undefined,
+): CanonicalIndex {
   const nameToPath = new Map<string, string>();
   const collisions = new Map<string, string[]>();
+
+  // Claude Code namespaces what a plugin holds, so only files in one plugin can collide.
+  const plugins = format === 'multi-plugin' && rootDir ? pluginRoots(rootDir) : [];
+  const installed = new Map<string, string>(); // plugin + canonical name → first path
 
   for (const file of files) {
     if (file.errors.length > 0) continue;
     const cn = canonicalName(file.filePath, file.fileType);
-    const existing = nameToPath.get(cn);
-    // Bundled resources and unclassified files are never installed over one another.
-    const installable = file.fileType !== 'unknown' && skillSubdirIndex(file.filePath.split('/')) === -1;
-    if (existing !== undefined && installable) {
+    if (!nameToPath.has(cn)) nameToPath.set(cn, file.filePath);
+    if (!isInstallable(file, rootDir)) continue;
+
+    const key = `${owningPlugin(file.filePath, rootDir, plugins)}\0${cn}`;
+    const existing = installed.get(key);
+    if (existing === undefined) {
+      installed.set(key, file.filePath);
+    } else {
       // Collision — track both files.
       const list = collisions.get(cn) ?? [existing];
       list.push(file.filePath);
       collisions.set(cn, list);
-    } else if (existing === undefined) {
-      nameToPath.set(cn, file.filePath);
     }
   }
 
@@ -1057,33 +1101,14 @@ function detectOrphans(
   return results;
 }
 
-/** The nearest directory at or below `rootDir` that holds a plugin.json, else `rootDir`. */
-function owningPlugin(filePath: string, rootDir: string | undefined): string {
-  if (!rootDir) return '';
-  const root = resolve(rootDir);
-  let dir = dirname(resolve(filePath));
-  while (dir.startsWith(root) && dir !== root) {
-    if (existsSync(resolve(dir, '.claude-plugin', 'plugin.json'))) return dir;
-    dir = dirname(dir);
-  }
-  return root;
-}
-
-/** The skill directory a file is bundled in, if it is bundled. */
-function bundlingSkill(filePath: string): string | undefined {
-  const segments = filePath.split('/');
-  const idx = skillSubdirIndex(segments);
-  return idx === -1 ? undefined : segments.slice(0, idx).join('/');
-}
-
 /**
  * Copies that are supposed to exist: a plugin has to be self-contained, and so does a skill,
  * so each carries its own copy of what it shares with another.
  */
 function isExpectedCopy(a: string, b: string, rootDir: string | undefined): boolean {
-  if (owningPlugin(a, rootDir) !== owningPlugin(b, rootDir)) return true;
-  const skillA = bundlingSkill(a);
-  const skillB = bundlingSkill(b);
+  if (owningPlugin(a, rootDir, []) !== owningPlugin(b, rootDir, [])) return true;
+  const skillA = bundlingSkill(a, rootDir);
+  const skillB = bundlingSkill(b, rootDir);
   return skillA !== undefined && skillB !== undefined && skillA !== skillB;
 }
 
@@ -1285,7 +1310,7 @@ export function validateGraph(
   const format = config.format;
 
   // Build canonical name index for reference resolution.
-  const index = buildCanonicalIndex(files);
+  const index = buildCanonicalIndex(files, format, rootDir);
 
   // Build file path set and reverse index for relative path resolution.
   const filePathSet = buildFilePathSet(files);

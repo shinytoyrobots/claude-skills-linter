@@ -29,7 +29,8 @@ function isDirectory(path: string): boolean {
  */
 export function resolvePluginSource(rootDir: string, source: string): string {
   const pluginRoot = readMarketplace(rootDir)?.metadata?.pluginRoot;
-  if (typeof pluginRoot === 'string') {
+  // Only a bare name is relative to pluginRoot; `./x` and `.` are relative to the repo.
+  if (typeof pluginRoot === 'string' && !source.startsWith('.')) {
     const prefixed = join(rootDir, pluginRoot, source);
     if (isDirectory(prefixed)) return prefixed;
   }
